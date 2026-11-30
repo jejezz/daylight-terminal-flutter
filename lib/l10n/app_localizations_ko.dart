@@ -722,11 +722,47 @@ class AppLocalizationsKo extends AppLocalizations {
   String get settingsSectionStartup => '시작';
 
   @override
-  String get restoreTabs => '마지막에 열어 둔 탭 다시 열기';
+  String get restoreTabs => '시작할 때 지난번 작업';
 
   @override
   String get restoreTabsHelp =>
-      '로컬 셸은 같은 폴더에서 바로 열고, SSH와 시리얼은 접속 정보만 채워 둡니다. 비밀번호는 저장하지 않으며 자동으로 연결하지 않습니다.';
+      '앱을 끝낼 때 탭, 연결, 탐색기 위치, 편집기·라인 전송기의 글, 터미널 화면을 이 PC에 적어 두었다가 다시 엽니다. 저장하지 않은 글은 사용자 폴더에 평문으로 남습니다. \"되살리지 않기\"를 고르면 지웁니다.';
+
+  @override
+  String get restoreModeAsk => '물어보기';
+
+  @override
+  String get restoreModeAlways => '항상 되살리기';
+
+  @override
+  String get restoreModeNever => '되살리지 않기';
+
+  @override
+  String get restoreAskTitle => '지난번 작업을 되살릴까요?';
+
+  @override
+  String restoreAskBody(int count, String tabs) {
+    return '지난번에 열어 둔 탭 $count개를 다시 엽니다:\n$tabs\n\n연결되어 있던 탭은 다시 연결합니다 (SSH는 비밀번호를 저장했거나 암호 없는 키일 때만 자동으로). 편집기와 라인 전송기의 글, 터미널 화면도 되살립니다.';
+  }
+
+  @override
+  String restoreAskUnsaved(int count) {
+    return '저장하지 않은 글 $count개가 있습니다. 새로 시작하면 사라집니다.';
+  }
+
+  @override
+  String get restoreAskRestore => '되살리기';
+
+  @override
+  String get restoreAskFresh => '새로 시작';
+
+  @override
+  String get restoreProgressTitle => '지난번 작업을 되살리는 중입니다…';
+
+  @override
+  String restoreProgressTab(int current, int total, String name) {
+    return '$current/$total · $name';
+  }
 
   @override
   String get settingsTabTerminal => '터미널';

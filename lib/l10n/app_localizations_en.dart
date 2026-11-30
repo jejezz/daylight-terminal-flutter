@@ -739,11 +739,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionStartup => 'Startup';
 
   @override
-  String get restoreTabs => 'Reopen the tabs you had open last time';
+  String get restoreTabs => 'At startup, last session';
 
   @override
   String get restoreTabsHelp =>
-      'Local shells open in the same folder. SSH and serial tabs only get their connection details filled in — passwords are never saved and nothing connects by itself.';
+      'When you quit, the tabs, connections, explorer locations, editor and line sender text and terminal screens are written to this computer and reopened next time. Unsaved text stays in your user folder as plain text. Choose \"Don\'t restore\" to delete it.';
+
+  @override
+  String get restoreModeAsk => 'Ask';
+
+  @override
+  String get restoreModeAlways => 'Always restore';
+
+  @override
+  String get restoreModeNever => 'Don\'t restore';
+
+  @override
+  String get restoreAskTitle => 'Restore your last session?';
+
+  @override
+  String restoreAskBody(int count, String tabs) {
+    return 'Reopens the $count tabs you had open:\n$tabs\n\nTabs that were connected reconnect (SSH only automatically if the password was saved or the key has no passphrase). Editor and line sender text and terminal screens come back too.';
+  }
+
+  @override
+  String restoreAskUnsaved(int count) {
+    return 'There are $count unsaved texts. Starting fresh discards them.';
+  }
+
+  @override
+  String get restoreAskRestore => 'Restore';
+
+  @override
+  String get restoreAskFresh => 'Start fresh';
+
+  @override
+  String get restoreProgressTitle => 'Restoring your last session…';
+
+  @override
+  String restoreProgressTab(int current, int total, String name) {
+    return '$current/$total · $name';
+  }
 
   @override
   String get settingsTabTerminal => 'Terminal';

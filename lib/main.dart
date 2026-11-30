@@ -23,6 +23,7 @@ import 'l10n/app_localizations.dart';
 import 'settings/app_settings.dart';
 import 'screens/home_screen.dart';
 import 'services/diag_log.dart';
+import 'services/draft_store.dart';
 import 'services/elevation.dart';
 import 'services/profile_store.dart';
 import 'settings/refresh_prefs.dart';
@@ -37,6 +38,7 @@ import 'theme/app_theme.dart';
 import 'update/update_scope.dart';
 import 'update/update_service.dart';
 import 'widgets/large_content_guard.dart';
+import 'widgets/restore_dialog.dart';
 
 final bool _isDesktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
@@ -101,7 +103,16 @@ Future<void> main() async {
     refreshPrefs: refreshPrefs,
     tabStore: tabStore,
     restorePrefs: restorePrefs,
+    draftStore: DraftStore(),
   );
+  sessions.askRestore = (saved) => askRestoreSession(_navigatorKey, sessions, saved);
+  // 되살리는 동안 탭 하나마다 화면을 한 번 그리고 잠깐 쉬어서 진행 표시가 움직이게 한다. 창이 최소화되어 프레임이 안 오면
+  // 기다리지 않고 넘어간다.
+  sessions.minimumProgressTime = const Duration(seconds: 2);
+  sessions.yieldToUi = () async {
+    await WidgetsBinding.instance.endOfFrame.timeout(const Duration(milliseconds: 500), onTimeout: () {});
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+  };
   // 새 탭 메뉴에 보일 로컬 셸 목록 (Windows는 WSL 배포판을 묻느라 잠깐 걸린다). 셸 목록이 있어야 지난번 탭을 다시 열 수 있다.
   unawaited(sessions.loadShells().then((_) => sessions.restoreTabs()));
   DiagLog.log('startup ready');
@@ -204,8 +215,10 @@ class App extends StatefulWidget {
   State<App> createState() => _AppState();
 }
 
+/// 앱 전체의 Navigator. 시작할 때 "지난번 작업을 되살릴까요?"를 물을 때도 쓴다 (첫 화면이 뜨기 전에 물을 수 있어서 위젯 밖에 둔다).
+final _navigatorKey = GlobalKey<NavigatorState>();
+
 class _AppState extends State<App> with WidgetsBindingObserver {
-  final _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {

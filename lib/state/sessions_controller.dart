@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dartssh2/dartssh2.dart' show SSHKeyPair;
 import 'package:flutter/foundation.dart';
 
 import '../models/local_shell.dart';
+import '../services/diag_log.dart';
+import '../services/draft_store.dart';
 import '../services/local_shell_finder.dart';
 import '../services/profile_store.dart';
 import '../services/tab_store.dart';
@@ -14,7 +17,20 @@ import '../services/serial_service.dart';
 import 'local_shell_session.dart';
 import 'serial_session.dart';
 import 'ssh_session_provider.dart';
+import 'tab_state.dart';
 import 'terminal_session.dart';
+
+/// 지난번 작업을 되살리는 중의 진행 상황 (화면의 안내 막에 보인다).
+class RestoreProgress {
+  const RestoreProgress(this.current, this.total, this.tab);
+
+  /// 지금 되살리는 탭의 순번(1부터). 아직 시작 전이면 0.
+  final int current;
+  final int total;
+
+  /// 지금 되살리는 탭. 시작 전이면 null.
+  final SavedTab? tab;
+}
 
 /// 열려 있는 탭(세션) 목록과 선택된 탭. 탭은 SSH(터미널 + SFTP) 또는 로컬 셸(터미널 + 이 PC의 폴더)이다.
 class SessionsController extends ChangeNotifier {
@@ -31,6 +47,8 @@ class SessionsController extends ChangeNotifier {
     this.serialFactory,
     this.tabStore,
     this.restorePrefs,
+    this.draftStore,
+    this.serialPorts,
   }) {
     refreshPrefs?.addListener(_syncActive);
     restorePrefs?.addListener(_onRestorePrefs);
@@ -51,6 +69,30 @@ class SessionsController extends ChangeNotifier {
   /// 열어 둔 탭을 저장하는 곳과 그 설정. 둘 다 있어야 기억한다.
   final TabStore? tabStore;
   final RestorePrefs? restorePrefs;
+
+  /// 앱을 끝낼 때 탭 안의 글(LineSender, 편집기, 터미널 화면)을 적어 두는 곳. 없으면 탭 목록만 기억한다.
+  final DraftStore? draftStore;
+
+  /// 지금 있는 시리얼 포트 (되살릴 때 장치가 꽂혀 있으면 바로 연다). 없으면 [SerialService.availablePorts].
+  final List<String> Function()? serialPorts;
+
+  /// 되살리기 전에 사용자에게 묻는다 ([RestoreMode.ask]). true면 되살린다. 없으면 묻지 않고 되살린다 (테스트).
+  Future<bool> Function(SavedTabs saved)? askRestore;
+
+  /// 되살리는 동안 화면이 진행 상황을 그릴 틈을 준다 (탭마다 부른다). 셸을 띄우는 일은 화면을 잠깐 멈추게 해서, 한 번에
+  /// 몰아 하면 앱이 멈춘 것처럼 보인다. 없으면 기다리지 않는다 (테스트).
+  Future<void> Function()? yieldToUi;
+
+  /// 진행 표시를 적어도 이만큼 보여 준다 — 탭이 하나뿐이라 금방 끝나면 화면이 깜박인 것처럼 보여서. 기본은 0 (테스트),
+  /// 앱에서는 2초.
+  Duration minimumProgressTime = Duration.zero;
+
+  /// 되살리는 중이면 진행 상황, 아니면 null.
+  RestoreProgress? get restoreProgress => _restoreProgress;
+  RestoreProgress? _restoreProgress;
+
+  bool _exiting = false;
+  bool _closed = false;
   final List<TerminalSession> sessions = [];
   int _selected = 0;
   List<LocalShell> _shells = const [];
@@ -178,11 +220,15 @@ class SessionsController extends ChangeNotifier {
 
   void closeCurrent() => closeAt(_selected);
 
-  /// 열어 둔 탭 목록을 지금 저장한다 (관리자 권한으로 다시 시작하기 전에, 새 프로세스가 읽을 수 있게).
-  Future<void> saveTabsNow() => _save();
+  /// 열어 둔 탭 목록과 탭 안의 글을 지금 저장한다 (관리자 권한으로 다시 시작하기 전에, 새 프로세스가 읽을 수 있게).
+  Future<void> saveTabsNow() => _save(full: true);
 
   Future<void> prepareForExit() async {
-    await _save(); // 마지막 폴더까지 저장한다
+    _exiting = true; // 되살리는 중에 끝내면 거기서 멈춘다 (저장해 둔 것은 그대로 남는다)
+    await _save(full: true); // 마지막 폴더와 탭 안의 글까지 저장한다
+    // 정리하는 동안(셸 종료, 기록 닫기) 오는 알림이 상태 없는 평소 저장으로 방금 쓴 것을 덮지 않게 저장을 멈춘다.
+    _persistReady = false;
+    _saveTimer?.cancel();
     for (final s in sessions) {
       await s.prepareForExit();
     }
@@ -197,19 +243,34 @@ class SessionsController extends ChangeNotifier {
 
   bool get _persisting => tabStore != null && restorePrefs != null && restorePrefs!.enabled;
 
-  /// 지금 열려 있는 탭을 저장할 모양으로. 접속하지 않은 빈 SSH 탭은 뺀다.
-  SavedTabs _snapshot() {
+  /// 지금 열려 있는 탭을 저장할 모양으로. 접속하지 않은 빈 SSH 탭은 뺀다. [files]를 주면 탭 안의 상태도 넣고
+  /// 그 글을 [files]에 더한다 (앱을 끝낼 때).
+  SavedTabs _snapshot({Map<String, String>? files}) {
     final tabs = <SavedTab>[];
     var selected = 0;
     for (var i = 0; i < sessions.length; i++) {
       final s = sessions[i];
+      final state = files == null ? null : TabStateCodec.capture(s, 't${tabs.length}', files);
+      if (state != null && s is SshSessionProvider) {
+        DiagLog.log('exit.save ssh[${s.profile?.id}] connected=${s.connected} status=${s.status.name}');
+      }
       final tab = switch (s) {
-        final SshSessionProvider ssh when ssh.profile != null => SavedSshTab(ssh.profile!, title: ssh.customTitle),
-        final LocalShellSession local => SavedLocalTab(local.shell.id, local.folderPath, title: local.customTitle),
+        final SshSessionProvider ssh when ssh.profile != null => SavedSshTab(
+          ssh.profile!,
+          title: ssh.customTitle,
+          state: state,
+        ),
+        final LocalShellSession local => SavedLocalTab(
+          local.shell.id,
+          local.folderPath,
+          title: local.customTitle,
+          state: state,
+        ),
         final SerialSession serial when (serial.activeSettings ?? serial.pendingSettings) != null => SavedSerialTab(
           (serial.activeSettings ?? serial.pendingSettings)!,
           serial.folderPath,
           title: serial.customTitle,
+          state: state,
         ),
         _ => null,
       };
@@ -226,11 +287,16 @@ class SessionsController extends ChangeNotifier {
     _saveTimer = Timer(const Duration(seconds: 1), _save);
   }
 
-  Future<void> _save() async {
+  /// [full]이면 탭 안의 상태와 글까지 (앱을 끝낼 때). 평소에는 탭 목록만 — 글을 자주 디스크에 쓰지 않는다.
+  Future<void> _save({bool full = false}) async {
     _saveTimer?.cancel();
     if (!_persistReady || !_persisting) return;
     try {
-      await tabStore!.write(_snapshot());
+      final drafts = full ? draftStore : null;
+      final files = drafts == null ? null : <String, String>{};
+      final snapshot = _snapshot(files: files);
+      if (drafts != null) drafts.replaceAll(files!);
+      await tabStore!.write(snapshot);
     } catch (e) {
       debugPrint('saving tabs failed: $e');
     }
@@ -243,6 +309,7 @@ class SessionsController extends ChangeNotifier {
     } else {
       _saveTimer?.cancel();
       unawaited(tabStore!.clear()); // 꺼 두는 동안 쌓인 옛 기록이 나중에 되살아나지 않게
+      draftStore?.clear();
     }
   }
 
@@ -254,56 +321,209 @@ class SessionsController extends ChangeNotifier {
 
   /// 지난번에 열어 둔 탭을 다시 연다. 앱을 켤 때 [loadShells] 뒤에 한 번 부른다.
   ///
-  /// SSH는 접속 정보만 채운 접속 화면으로 연다 (비밀번호를 저장하지 않으니 자동 접속은 못 한다). 시리얼도 설정만 채우고
-  /// 장치를 열지는 않는다. 지금은 없는 셸이나 폴더는 건너뛰거나 홈 폴더로 연다. 이미 사용자가 탭을 건드렸으면 하지 않는다.
+  /// [RestoreMode.ask]이면 먼저 [askRestore]로 묻고, 되살리지 않기로 하면 저장해 둔 것을 지운다.
+  ///
+  /// 앱을 끝낼 때 적어 둔 상태가 있으면 터미널 화면, LineSender, 편집기 파일, 탐색기 위치까지 되살린다. 그때 연결되어 있던
+  /// 탭은 다시 연결한다: SSH는 비밀번호를 저장해 두었거나 암호 없는 키일 때만(아니면 비밀번호를 넣는 다시 연결 폼),
+  /// 시리얼은 그 포트가 지금 있을 때만. 지금은 없는 셸이나 폴더는 건너뛰거나 홈 폴더로 연다. 이미 사용자가 탭을 건드렸으면
+  /// 하지 않는다.
   Future<void> restoreTabs() async {
     try {
       if (!_persisting) return;
       final saved = tabStore!.read();
-      final untouched = sessions.every((s) => s is SshSessionProvider && s.profile == null && !s.connected);
-      if (saved == null || saved.tabs.isEmpty || !untouched) return;
-
-      final restored = <TerminalSession>[];
-      var selected = -1;
-      for (var i = 0; i < saved.tabs.length; i++) {
-        final session = _restoreOne(saved.tabs[i]);
-        if (session == null) continue;
-        if (i == saved.selected) selected = restored.length;
-        restored.add(session);
+      if (saved == null || saved.tabs.isEmpty || !_untouched) return;
+      if (restorePrefs!.mode == RestoreMode.ask && askRestore != null && !await askRestore!(saved)) {
+        draftStore?.clear();
+        await tabStore!.clear();
+        return;
       }
-      if (restored.isEmpty) return;
-
-      final old = [...sessions];
-      for (final s in old) {
-        s.removeListener(_scheduleSave);
-      }
-      sessions
-        ..clear()
-        ..addAll(restored);
-      for (final s in restored) {
-        s.addListener(_scheduleSave);
-      }
-      _selected = selected >= 0 ? selected : restored.length - 1;
-      _syncActive();
-      notifyListeners();
-      for (final s in restored) {
-        if (s is LocalShellSession) unawaited(s.start());
-        if (s is SerialSession) unawaited(s.loadFolder(s.folderPath));
-      }
-      Future<void>.microtask(() {
-        for (final s in old) {
-          s.dispose();
-        }
-      });
+      // 묻는 동안 사용자가 탭을 건드렸으면 되살리지 않는다.
+      if (!_untouched) return;
+      await _restore(saved);
     } catch (e) {
       debugPrint('restoring tabs failed: $e');
     } finally {
-      _persistReady = true;
-      unawaited(_save());
+      if (_restoreProgress != null) {
+        _restoreProgress = null;
+        if (!_closed) notifyListeners();
+      }
+      // 되살리는 중에 앱을 끝냈으면 저장하지 않는다 — 일부만 되살린 목록이 지난번 기록을 덮지 않게.
+      if (!_exiting && !_closed) {
+        _persistReady = true;
+        unawaited(_save());
+      }
     }
   }
 
+  bool get _restoreAborted => _exiting || _closed;
+
+  Future<void> _breathe() async => await yieldToUi?.call();
+
+  /// 탭을 하나씩 되살린다. 탭마다 진행 상황을 알리고 화면이 그릴 틈을 준다.
+  Future<void> _restore(SavedTabs saved) async {
+    final total = saved.tabs.length;
+    final done = DiagLog.begin('restore.tabs');
+    _restoreProgress = RestoreProgress(0, total, null);
+    notifyListeners();
+    await _breathe();
+    // 진행 표시가 화면에 오른 뒤부터 센다.
+    final shown = minimumProgressTime > Duration.zero ? Future<void>.delayed(minimumProgressTime) : null;
+
+    final old = [...sessions];
+    final restored = <TerminalSession>[];
+    TerminalSession? selected;
+    for (var i = 0; i < total; i++) {
+      if (_restoreAborted) return;
+      final tab = saved.tabs[i];
+      _restoreProgress = RestoreProgress(i + 1, total, tab);
+      notifyListeners();
+      await _breathe();
+      if (_restoreAborted) return;
+
+      final session = _restoreOne(tab);
+      if (session == null) continue;
+      final state = tab.state;
+      if (state != null) {
+        session.markRestored();
+        await _applyState(session, state);
+      }
+      if (_restoreAborted) {
+        session.dispose();
+        return;
+      }
+      // 첫 탭이 준비되면 처음의 빈 탭을 내린다.
+      if (restored.isEmpty) {
+        for (final s in old) {
+          s.removeListener(_scheduleSave);
+        }
+        sessions.clear();
+        Future<void>.microtask(() {
+          for (final s in old) {
+            s.dispose();
+          }
+        });
+      }
+      restored.add(session);
+      if (i == saved.selected) selected = session;
+      _addSession(session);
+      await _breathe(); // 화면에 올려 터미널 크기가 정해진 뒤에 셸을 띄운다
+      if (_restoreAborted) return;
+      _resume(session, state);
+    }
+    if (restored.isNotEmpty) {
+      _selected = sessions.indexOf(selected ?? restored.last).clamp(0, sessions.length - 1);
+      _syncActive();
+      notifyListeners();
+    }
+    done();
+    if (shown != null) await shown;
+  }
+
+  /// 되살린 탭의 셸을 띄우거나, 그때 연결되어 있었으면 다시 연결한다. 연결은 기다리지 않는다 (탭 안에 진행이 보인다).
+  void _resume(TerminalSession s, Map<String, Object?>? state) {
+    if (s is LocalShellSession) unawaited(s.start());
+    if (s is SerialSession) unawaited(s.loadFolder(s.folderPath));
+    final wasConnected = TabStateCodec.wasConnected(state);
+    if (s is SshSessionProvider) {
+      DiagLog.log(
+        'restore.ssh[${s.profile?.id}] state=${state == null ? 'none' : 'saved'} wasConnected=$wasConnected',
+      );
+    }
+    if (!wasConnected) return;
+    if (s is SshSessionProvider) unawaited(_autoConnect(s));
+    if (s is SerialSession) _reopenSerial(s);
+  }
+
+  /// 처음 만든 빈 탭 그대로인가 (사용자가 아직 아무것도 하지 않았다).
+  bool get _untouched => sessions.every((s) => s is SshSessionProvider && s.profile == null && !s.connected);
+
   TerminalSession? _restoreOne(SavedTab tab) => _openSaved(tab)?..setCustomTitle(tab.title);
+
+  /// 터미널 화면, LineSender, 편집기, 탐색기 위치를 되살린다.
+  Future<void> _applyState(TerminalSession session, Map<String, Object?> state) async {
+    final drafts = draftStore;
+    if (drafts == null) return;
+    try {
+      await TabStateCodec.applyBasics(session, state, drafts);
+      final editorState = TabStateCodec.editorState(state, drafts);
+      if (session is SshSessionProvider) {
+        await session.restoreLater(remotePath: TabStateCodec.remotePath(state), editorState: editorState);
+      } else if (editorState != null) {
+        // 이 PC의 파일은 바로 연다 (탭이 화면에 올라간 뒤에 끝나도 된다).
+        unawaited(
+          session.editor?.restoreDocuments(
+            editorState.docs,
+            current: editorState.current,
+            visible: editorState.visible,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('restoring tab state failed: $e');
+    }
+  }
+
+  /// 자동 재연결이 실패했을 때 다시 해 보기 전에 기다리는 시간 (앱을 켠 직후 네트워크·VPN이 아직 준비되지 않은 경우 등).
+  /// 테스트에서 줄인다.
+  @visibleForTesting
+  static List<Duration> autoConnectRetryDelays = const [Duration(seconds: 3), Duration(seconds: 8)];
+
+  /// 지난번에 연결되어 있던 SSH 탭을 다시 연결한다. 저장한 비밀번호가 있거나 암호 없는 키일 때만 — 아니면 다시 연결 폼에서
+  /// 사용자가 비밀번호를 넣는다. 실패하면 몇 번 더 해 본다 (사용자가 그사이 직접 연결하거나 탭을 닫았으면 그만둔다).
+  /// 무엇을 했는지는 진단 기록(DiagLog)에 남긴다.
+  Future<void> _autoConnect(SshSessionProvider ssh) async {
+    final profile = ssh.profile;
+    if (profile == null) return;
+    final name = 'restore.ssh[${profile.id}]';
+    try {
+      String? password;
+      String? passphrase;
+      final secret = await store.secretFor(profile.id);
+      if (secret != null) {
+        password = secret.password;
+        passphrase = secret.passphrase;
+      } else {
+        final key = profile.keyPath;
+        if (key == null) {
+          DiagLog.log('$name skip: no saved password');
+          return;
+        }
+        if (SSHKeyPair.isEncryptedPem(await File(key).readAsString())) {
+          DiagLog.log('$name skip: key needs a passphrase');
+          return;
+        }
+      }
+      for (var attempt = 0; ; attempt++) {
+        if (ssh.disposed || ssh.connected || ssh.status == SessionStatus.connecting) return;
+        // 사용자가 다른 서버로 바꿨으면 손대지 않는다.
+        if (ssh.profile?.id != profile.id) return;
+        DiagLog.log('$name connect (attempt ${attempt + 1}, ${secret != null ? 'saved password' : 'key'})');
+        await ssh.connect(profile, password: password, keyPassphrase: passphrase);
+        if (ssh.connected) {
+          DiagLog.log('$name connected');
+          return;
+        }
+        DiagLog.log('$name failed: ${ssh.error?.name} ${ssh.errorDetail ?? ''}');
+        if (ssh.error == SessionError.hostKeyMismatch || attempt >= autoConnectRetryDelays.length) return;
+        await Future<void>.delayed(autoConnectRetryDelays[attempt]);
+        if (ssh.status != SessionStatus.error) return; // 그사이 사용자가 직접 연결했다
+      }
+    } catch (e) {
+      DiagLog.log('$name error: $e');
+    }
+  }
+
+  /// 지난번에 열려 있던 시리얼 포트가 지금 있으면 다시 연다.
+  void _reopenSerial(SerialSession serial) {
+    final settings = serial.pendingSettings;
+    if (settings == null) return;
+    try {
+      final ports = (serialPorts ?? SerialService.availablePorts)();
+      if (ports.contains(settings.portName)) serial.connect(settings);
+    } catch (e) {
+      debugPrint('reopening ${settings.portName} failed: $e');
+    }
+  }
 
   TerminalSession? _openSaved(SavedTab tab) {
     final lines = scrollback?.call() ?? 10000;
@@ -323,6 +543,7 @@ class SessionsController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _closed = true;
     _saveTimer?.cancel();
     restorePrefs?.removeListener(_onRestorePrefs);
     for (final s in sessions) {
