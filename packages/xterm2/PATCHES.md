@@ -24,3 +24,11 @@
      조합 중인 자음 하나에서 Backspace를 누르면 IME가 지우지 않고 그 글자를 확정해 버려서, 누른 직후 그대로 확정돼 오는 글은 버린다(`_macBackspaceAt`).
   테스트는 `test/ime_input_test.dart`. 진단은 앱에서 `FlutterTextInputPlugin`의 `insertText`/`setMarkedText`를 스위즐링해 호출을 로그로 보면 된다.
 - 원본이 고치면 되돌린다.
+
+- 자동 스크롤(Logcat처럼 멈춤/재개). 원본은 위로 스크롤하면 따라가지 않지만, 스크롤백이 가득 차면 오래된 줄이 지워질 때마다
+  보던 글이 밀려 올라갔고, 상태를 알거나 바꿀 방법이 없었으며, 화면 지우기 출력이 보던 화면을 맨 아래로 끌어내렸다.
+  - `lib/src/ui/follow.dart`(새 파일, `ui.dart`에서 내보냄): `TerminalFollow`. `TerminalController.follow`로 받거나 만든다.
+  - `lib/src/ui/render.dart`: 따라가지 않는 동안 지워진 줄 수만큼 스크롤 위치를 보정, 일시 정지, 상태 보고, 멈춘 화면은 강제 이동 무시.
+  - `lib/src/utils/circular_buffer.dart`: `trimmedCount`. `lib/src/terminal_view.dart`: 키 입력은 `follow.resume()`.
+  - 테스트는 `test/auto_scroll_test.dart`(앱 쪽).
+- 원본이 고치면 되돌린다.

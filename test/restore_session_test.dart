@@ -76,6 +76,13 @@ void main() {
     await settle();
     local.terminal.write('previous output line\r\n');
     local.senderScript.controller.text = 'echo 1\necho 2';
+    local.setExplorerVisible(false);
+    local.paneSizes
+      ..explorerWidth = 410
+      ..senderHeight = 230
+      ..editorWidth = 520
+      ..senderWidth = 340
+      ..editorHeight = 260;
     final editor = local.editor;
     final doc = await editor.open(file.path);
     doc.text.text = 'one changed\n';
@@ -91,6 +98,8 @@ void main() {
     final second = await launch();
     await settle();
     final restored = second.sessions.single as LocalShellSession;
+    expect(restored.explorerVisible, isFalse, reason: '접어 둔 탐색기는 접힌 채로');
+    expect(restored.paneSizes.toJson().values, [410, 230, 520, 340, 260]);
     expect(restored.bufferText(), contains('previous output line'));
     expect(restored.senderScript.controller.text, 'echo 1\necho 2');
     expect(restored.senderScript.modified, isTrue);
@@ -121,6 +130,7 @@ void main() {
 
     final second = await launch();
     await settle();
+    expect(second.sessions.single.explorerVisible, isTrue, reason: '펼쳐 둔 것은 펼친 채로');
     final editor = (second.sessions.single as LocalShellSession).editor;
     final doc = editor.documents.single;
     expect(doc.text.text, 'a=2\n');

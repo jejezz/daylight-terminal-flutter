@@ -13,6 +13,7 @@ import '../state/terminal_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_shortcuts.dart';
 import 'file_pane_parts.dart' show PaneDragData, confirmOverwriteDialog;
+import 'follow_button.dart';
 import 'pass_through_cursor.dart';
 
 /// 렌더링과 키보드(IME 포함) 입력은 xterm2의 [xterm_ui.TerminalView]가 전담한다.
@@ -24,7 +25,7 @@ class TerminalPane extends StatefulWidget {
 }
 
 class _TerminalPaneState extends State<TerminalPane> {
-  final _controller = xterm_ui.TerminalController();
+  late final xterm_ui.TerminalController _controller;
   final _scroll = ScrollController();
   final _focusNode = FocusNode();
   bool _scrollable = false;
@@ -32,6 +33,17 @@ class _TerminalPaneState extends State<TerminalPane> {
 
   /// 스크롤바가 있을 때 오른쪽 가장자리의 폭(바깥 여백 + 호버 때 두꺼워진 스크롤바 12px + 여유).
   static const _scrollbarWidth = AppSpacing.sm + 16.0;
+
+  @override
+  void initState() {
+    super.initState();
+    final follow = context.read<TerminalSession>().follow;
+    _controller = xterm_ui.TerminalController(follow: follow);
+    // 새로 만든 화면은 맨 아래에서 시작한다 (다시 연결해 터미널이 새로 뜰 때 지난 일시 정지를 푼다).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) follow.resume();
+    });
+  }
 
   @override
   void dispose() {
@@ -147,6 +159,11 @@ class _TerminalPaneState extends State<TerminalPane> {
                       width: _scrollbarWidth,
                       child: PassThroughCursorRegion(cursor: SystemMouseCursors.basic),
                     ),
+                  Positioned(
+                    right: _scrollbarWidth,
+                    bottom: AppSpacing.sm,
+                    child: JumpToBottomButton(follow: _controller.follow),
+                  ),
                   if (candidates.isNotEmpty || _osDragging)
                     Positioned.fill(
                       child: IgnorePointer(

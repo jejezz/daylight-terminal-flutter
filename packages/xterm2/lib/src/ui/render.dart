@@ -73,10 +73,17 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   TerminalController _controller;
   set controller(TerminalController controller) {
     if (_controller == controller) return;
-    if (attached) _controller.removeListener(_onControllerUpdate);
+    if (attached) {
+      _controller.removeListener(_onControllerUpdate);
+      _controller.follow.removeListener(_onFollowChange);
+    }
     _controller = controller;
-    if (attached) _controller.addListener(_onControllerUpdate);
-    markNeedsPaint();
+    if (attached) {
+      _controller.addListener(_onControllerUpdate);
+      _controller.follow.addListener(_onFollowChange);
+    }
+    _lastResumeGeneration = controller.follow.resumeGeneration;
+    markNeedsLayout();
   }
 
   ViewportOffset _offset;
@@ -178,6 +185,21 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
   var _stickToBottom = true;
 
+  /// New output is followed only when the view is at the bottom and the user has
+  /// not paused auto scroll.
+  bool get _following => _stickToBottom && !_controller.follow.paused;
+
+  var _lastResumeGeneration = 0;
+
+  /// Scrollback trimming seen so far, to keep a held view on the same text.
+  Buffer? _trimBuffer;
+  var _lastTrimmed = 0;
+
+  /// Total number of lines (including trimmed ones) when following stopped.
+  var _linesWhenHeld = 0;
+
+  var _followReportScheduled = false;
+
   Timer? _cursorBlinkTimer;
 
   Timer? _cursorBlinkTimeout;
@@ -211,8 +233,53 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
   void _onScroll() {
     _stickToBottom = _scrollOffset >= _maxScrollExtent;
+    if (_stickToBottom) _controller.follow.reachedBottom();
     markNeedsLayout();
     _notifyEditableRect();
+  }
+
+  void _onFollowChange() {
+    final generation = _controller.follow.resumeGeneration;
+    if (generation != _lastResumeGeneration) {
+      _lastResumeGeneration = generation;
+      _stickToBottom = true;
+    }
+    markNeedsLayout();
+  }
+
+  /// Moves a held view up by the lines dropped from the top of a full
+  /// scrollback, so that the text being read does not slide away.
+  void _compensateTrim() {
+    final buffer = _terminal.buffer;
+    final trimmed = buffer.lines.trimmedCount;
+    if (identical(buffer, _trimBuffer) && !_following) {
+      final dropped = trimmed - _lastTrimmed;
+      if (dropped > 0) {
+        final delta = min(dropped * _painter.cellSize.height, _scrollOffset);
+        if (delta > 0) _offset.correctBy(-delta);
+      }
+    }
+    _trimBuffer = buffer;
+    _lastTrimmed = trimmed;
+  }
+
+  /// Tells the [TerminalFollow] what the view is doing, after the frame.
+  void _scheduleFollowReport() {
+    if (_followReportScheduled) return;
+    _followReportScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _followReportScheduled = false;
+      if (!attached) return;
+      // The alternate screen has no scrollback to hold.
+      final following = _terminal.isUsingAltBuffer || _following;
+      final lines = _terminal.buffer.lines;
+      final total = lines.trimmedCount + lines.length;
+      if (following) _linesWhenHeld = total;
+      _controller.follow.report(
+        following: following,
+        newLines: max(0, total - _linesWhenHeld),
+      );
+    });
   }
 
   void _onFocusChange() {
@@ -229,10 +296,14 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     final forceScrollToBottom =
         _terminal.buffer.forceScrollToBottomGeneration !=
             _lastForceScrollToBottomGeneration;
-    if (forceScrollToBottom) {
+    // Output that redraws the screen must not pull a held view back down.
+    if (forceScrollToBottom &&
+        !_controller.follow.paused &&
+        _scrollOffset >= _maxScrollExtent) {
       _stickToBottom = true;
     }
     final needsLayout = forceScrollToBottom ||
+        _terminal.buffer.lines.trimmedCount != _lastTrimmed ||
         _terminal.buffer.lines.length != _lastTerminalLineCount ||
         _terminal.viewWidth != _lastTerminalWidth ||
         _terminal.viewHeight != _lastTerminalHeight;
@@ -269,6 +340,8 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     _terminal.addListener(_onTerminalChange);
     _controller.addListener(_onControllerUpdate);
     _focusNode.addListener(_onFocusChange);
+    _controller.follow.addListener(_onFollowChange);
+    _lastResumeGeneration = _controller.follow.resumeGeneration;
     _updateCursorBlinking(force: true);
   }
 
@@ -279,6 +352,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     _offset.removeListener(_onScroll);
     _terminal.removeListener(_onTerminalChange);
     _controller.removeListener(_onControllerUpdate);
+    _controller.follow.removeListener(_onFollowChange);
     _focusNode.removeListener(_onFocusChange);
     super.detach();
   }
@@ -368,11 +442,13 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     _updateViewportSize();
     _recordTerminalLayoutState();
 
+    _compensateTrim();
     _updateScrollOffset();
 
-    if (_stickToBottom) {
+    if (_following) {
       _offset.correctBy(_maxScrollExtent - _scrollOffset);
     }
+    _scheduleFollowReport();
   }
 
   /// Total height of the terminal in pixels. Includes scrollback buffer.

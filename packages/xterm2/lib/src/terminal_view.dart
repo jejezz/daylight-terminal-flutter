@@ -868,6 +868,8 @@ class TerminalViewState extends State<TerminalView> {
   }
 
   void _scrollToBottom() {
+    // Typing resumes following even if new output has not arrived yet.
+    _controller.follow.resume();
     final position = _scrollableKey.currentState?.position;
     if (position != null) {
       position.jumpTo(position.maxScrollExtent);
