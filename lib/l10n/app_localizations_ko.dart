@@ -1075,6 +1075,50 @@ class AppLocalizationsKo extends AppLocalizations {
       '기록 시작 / 중지\n터미널 출력을 파일에 기록합니다. 연결되어 있을 때 시작할 수 있습니다.';
 
   @override
+  String get helpStatusFollow =>
+      '자동 스크롤\n켜져 있으면 새 출력을 따라 내려갑니다. 위로 스크롤하거나 이 버튼을 누르면 보던 자리에 멈추고, 맨 아래로 가거나 키를 입력하면 다시 따라갑니다.';
+
+  @override
+  String get jumpToBottom => '맨 아래로';
+
+  @override
+  String jumpToBottomNew(int count) {
+    return '맨 아래로 (새 출력 $count줄)';
+  }
+
+  @override
+  String get followPauseTooltip => '자동 스크롤 멈추기';
+
+  @override
+  String get followResumeTooltip => '자동 스크롤 다시 켜기';
+
+  @override
+  String get hexCopyTooltip => 'Hex 복사 (고른 줄, 없으면 전체)';
+
+  @override
+  String get hexCopyDump => '화면 그대로 복사 (주소·Hex·ASCII)';
+
+  @override
+  String get hexCopyValues => 'Hex 값만 복사';
+
+  @override
+  String get hexSelectAll => '모두 선택';
+
+  @override
+  String hexCopied(int count) {
+    return '$count줄을 복사했습니다';
+  }
+
+  @override
+  String get hexSaveTooltip => 'Hex 저장 (고른 줄, 없으면 전체)';
+
+  @override
+  String get hexSaveDump => 'Hex 덤프 글로 저장 (.txt)';
+
+  @override
+  String get hexSaveBinary => '원본 바이너리로 저장 (.bin)';
+
+  @override
   String get helpStatusRevealLog => '기록 파일 보기\n기록한 파일이 있는 폴더를 파일 관리자에서 엽니다.';
 
   @override

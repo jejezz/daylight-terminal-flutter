@@ -6,7 +6,7 @@ import 'remote_editor_controller.dart';
 import 'ssh_session_provider.dart';
 import 'terminal_session.dart';
 
-/// 탭 안의 상태(LineSender, 편집기 파일, 터미널 화면, 탐색기 위치, 연결 여부)를 저장할 모양으로 바꾸고 되살린다.
+/// 탭 안의 상태(LineSender, 편집기 파일, 터미널 화면, 탐색기 위치와 접힘, 칸 크기, 연결 여부)를 저장할 모양으로 바꾸고 되살린다.
 /// 글은 [DraftStore]의 파일로 따로 쓰고, 상태에는 그 파일 이름만 넣는다.
 abstract final class TabStateCodec {
   /// 터미널 화면은 끝에서 이만큼(글자 수)만 남긴다.
@@ -14,7 +14,11 @@ abstract final class TabStateCodec {
 
   /// [session]의 상태. 쓸 글은 [files]에 `prefix-…` 이름으로 더한다.
   static Map<String, Object?> capture(TerminalSession session, String prefix, Map<String, String> files) {
-    final state = <String, Object?>{'connected': session.connected};
+    final state = <String, Object?>{
+      'connected': session.connected,
+      'explorer': session.explorerVisible,
+      'sizes': session.paneSizes.toJson(),
+    };
 
     // LineSender: 글은 늘 남긴다 (서버 파일을 끌어와 연 임시 사본은 앱을 끝내면 지워지므로 경로는 버린다).
     final script = session.senderScript;
@@ -73,6 +77,10 @@ abstract final class TabStateCodec {
 
   /// 연결과 상관없이 바로 되살릴 수 있는 것: 터미널 화면과 LineSender.
   static Future<void> applyBasics(TerminalSession session, Map<String, Object?> state, DraftStore drafts) async {
+    // 탐색기를 접어 두었으면 접은 채로 (예전에 저장한 상태에는 값이 없다 — 펼친다).
+    if (state['explorer'] == false) session.setExplorerVisible(false);
+    session.paneSizes.apply(state['sizes']);
+
     final terminal = drafts.read(_string(state['terminal']));
     if (terminal != null && terminal.isNotEmpty) {
       session.terminal.write(terminal.trimRight().replaceAll('\n', '\r\n'));

@@ -59,6 +59,9 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
     return _array[_getCyclicIndex(index)];
   }
 
+  /// How many elements have been dropped from the start of the list so far.
+  int get trimmedCount => _absoluteStartIndex;
+
   /// The number of elements that can be stored in the list.
   int get maxLength {
     return _array.length;

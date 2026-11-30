@@ -12,6 +12,7 @@ import '../services/drag_staging.dart';
 import '../services/log_file_service.dart';
 import '../services/shell_commands.dart';
 import '../services/shell_integration.dart';
+import 'pane_sizes.dart';
 import 'remote_editor_controller.dart';
 import 'sender_script.dart';
 
@@ -39,6 +40,12 @@ abstract class TerminalSession extends ChangeNotifier {
   }
 
   final Terminal terminal;
+
+  /// 터미널의 자동 스크롤 상태 (위로 스크롤하거나 멈추면 보던 자리에 머문다). 아래 줄의 버튼과 터미널이 같이 쓴다.
+  final TerminalFollow follow = TerminalFollow();
+
+  /// 사용자가 정한 칸 크기.
+  final PaneSizes paneSizes = PaneSizes();
 
   /// LineSender의 글과 파일. 연결이 끊겨도 남는다.
   final SenderScript senderScript = SenderScript();
@@ -182,7 +189,10 @@ abstract class TerminalSession extends ChangeNotifier {
     return const TerminalDropResult();
   }
 
-  void clearTerminal() => terminal.clear();
+  void clearTerminal() {
+    follow.resume();
+    terminal.clear();
+  }
 
   // ───────────────────────── 기록(Recording) ─────────────────────────
 
@@ -446,6 +456,7 @@ abstract class TerminalSession extends ChangeNotifier {
     unawaited(stopLogging());
     terminal.dispose();
     senderScript.dispose();
+    follow.dispose();
     super.dispose();
   }
 }

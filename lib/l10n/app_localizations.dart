@@ -1940,6 +1940,84 @@ abstract class AppLocalizations {
   /// **'기록 시작 / 중지\n터미널 출력을 파일에 기록합니다. 연결되어 있을 때 시작할 수 있습니다.'**
   String get helpStatusRecord;
 
+  /// No description provided for @helpStatusFollow.
+  ///
+  /// In ko, this message translates to:
+  /// **'자동 스크롤\n켜져 있으면 새 출력을 따라 내려갑니다. 위로 스크롤하거나 이 버튼을 누르면 보던 자리에 멈추고, 맨 아래로 가거나 키를 입력하면 다시 따라갑니다.'**
+  String get helpStatusFollow;
+
+  /// No description provided for @jumpToBottom.
+  ///
+  /// In ko, this message translates to:
+  /// **'맨 아래로'**
+  String get jumpToBottom;
+
+  /// No description provided for @jumpToBottomNew.
+  ///
+  /// In ko, this message translates to:
+  /// **'맨 아래로 (새 출력 {count}줄)'**
+  String jumpToBottomNew(int count);
+
+  /// No description provided for @followPauseTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'자동 스크롤 멈추기'**
+  String get followPauseTooltip;
+
+  /// No description provided for @followResumeTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'자동 스크롤 다시 켜기'**
+  String get followResumeTooltip;
+
+  /// No description provided for @hexCopyTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'Hex 복사 (고른 줄, 없으면 전체)'**
+  String get hexCopyTooltip;
+
+  /// No description provided for @hexCopyDump.
+  ///
+  /// In ko, this message translates to:
+  /// **'화면 그대로 복사 (주소·Hex·ASCII)'**
+  String get hexCopyDump;
+
+  /// No description provided for @hexCopyValues.
+  ///
+  /// In ko, this message translates to:
+  /// **'Hex 값만 복사'**
+  String get hexCopyValues;
+
+  /// No description provided for @hexSelectAll.
+  ///
+  /// In ko, this message translates to:
+  /// **'모두 선택'**
+  String get hexSelectAll;
+
+  /// No description provided for @hexCopied.
+  ///
+  /// In ko, this message translates to:
+  /// **'{count}줄을 복사했습니다'**
+  String hexCopied(int count);
+
+  /// No description provided for @hexSaveTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'Hex 저장 (고른 줄, 없으면 전체)'**
+  String get hexSaveTooltip;
+
+  /// No description provided for @hexSaveDump.
+  ///
+  /// In ko, this message translates to:
+  /// **'Hex 덤프 글로 저장 (.txt)'**
+  String get hexSaveDump;
+
+  /// No description provided for @hexSaveBinary.
+  ///
+  /// In ko, this message translates to:
+  /// **'원본 바이너리로 저장 (.bin)'**
+  String get hexSaveBinary;
+
   /// No description provided for @helpStatusRevealLog.
   ///
   /// In ko, this message translates to:

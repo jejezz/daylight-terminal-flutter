@@ -16,6 +16,7 @@ import 'package:daylight_terminal/widgets/local_folder_pane.dart';
 import 'package:daylight_terminal/widgets/serial_connect_panel.dart';
 import 'package:daylight_terminal/widgets/terminal_pane.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:daylight_terminal/theme/phosphor_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -241,5 +242,75 @@ void main() {
     await settle(tester);
     expect(find.text('저장하지 않은 큰 내용이 있습니다'), findsNothing);
     expect(sessions.sessions, isNot(contains(session)));
+  });
+
+  testWidgets('hex view: holds while scrolled up, selects rows and copies them', (tester) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    final sessions = await pumpApp(tester);
+    final session = sessions.addSerial();
+    session.connect(const SerialSettings(portName: 'COM3'));
+    session.setViewMode(SerialViewMode.hex);
+    await settle(tester);
+    serial.emit('A' * 16 * 200);
+    await settle(tester);
+
+    ScrollController controller() =>
+        tester.widget<ListView>(find.byKey(const ValueKey('hex-rows'))).controller!;
+    expect(controller().offset, closeTo(controller().position.maxScrollExtent, 1));
+    expect(find.byKey(const ValueKey('jump-to-bottom')), findsNothing);
+
+    controller().jumpTo(0);
+    await settle(tester);
+    serial.emit('B' * 16 * 10);
+    await settle(tester);
+    expect(controller().offset, 0, reason: '위를 보는 동안은 끌려 내려가지 않는다');
+    expect(find.text('맨 아래로 (새 출력 10줄)'), findsOneWidget);
+
+    // 첫 두 줄을 골라(클릭, Shift+클릭) 복사한다.
+    await tester.tap(find.textContaining('00000000  41'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(find.textContaining('00000010  41'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(session.hexView.selection, (first: 0, last: 1));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    expect(copied.last.trim().split('\n'), hasLength(2));
+    expect(copied.last, startsWith('00000000  41 41'));
+
+    // 아래 줄의 복사 메뉴: Hex 값만.
+    await tester.tap(find.byTooltip('Hex 복사 (고른 줄, 없으면 전체)'));
+    await settle(tester);
+    await tester.tap(find.text('Hex 값만 복사'));
+    await settle(tester);
+    expect(copied.last.split(RegExp(r'\s+')), List.filled(32, '41'));
+
+    await tester.tap(find.byKey(const ValueKey('jump-to-bottom')));
+    await settle(tester);
+    expect(controller().offset, closeTo(controller().position.maxScrollExtent, 1));
+    expect(find.byKey(const ValueKey('jump-to-bottom')), findsNothing);
+
+    // 아래 줄의 버튼으로 맨 아래에서도 멈춘다.
+    await tester.tap(find.byKey(const ValueKey('follow-toggle')));
+    await settle(tester);
+    final held = controller().offset;
+    serial.emit('C' * 16 * 5);
+    await settle(tester);
+    expect(controller().offset, held);
+
+    // 터미널 보기에 다녀와도 보던 자리에 있다.
+    session.setViewMode(SerialViewMode.terminal);
+    await settle(tester);
+    session.setViewMode(SerialViewMode.hex);
+    await settle(tester);
+    expect(controller().offset, closeTo(held, 1));
   });
 }
