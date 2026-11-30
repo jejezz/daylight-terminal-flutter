@@ -527,8 +527,80 @@ abstract class AppLocalizations {
   /// No description provided for @connectSaveProfile.
   ///
   /// In ko, this message translates to:
-  /// **'이 접속 정보 저장 (비밀번호는 저장하지 않습니다)'**
+  /// **'이 접속 정보 저장'**
   String get connectSaveProfile;
+
+  /// No description provided for @connectSavePassword.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호도 저장 (이 PC의 보안 저장소에 암호화해서)'**
+  String get connectSavePassword;
+
+  /// No description provided for @connectSavePasswordUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 PC에서는 비밀번호를 저장할 수 없습니다 (보안 저장소 없음)'**
+  String get connectSavePasswordUnavailable;
+
+  /// No description provided for @connectSavePasswordFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호를 저장하지 못했습니다'**
+  String get connectSavePasswordFailed;
+
+  /// No description provided for @addressBookPasswordSaved.
+  ///
+  /// In ko, this message translates to:
+  /// **'비밀번호 저장됨 — 눌러서 지우기'**
+  String get addressBookPasswordSaved;
+
+  /// No description provided for @addressBookPasswordForgotten.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장된 비밀번호를 지웠습니다'**
+  String get addressBookPasswordForgotten;
+
+  /// No description provided for @connectReconnectTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'다시 연결'**
+  String get connectReconnectTitle;
+
+  /// No description provided for @closeLargeTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장하지 않은 큰 내용이 있습니다'**
+  String get closeLargeTitle;
+
+  /// No description provided for @closeLargeBody.
+  ///
+  /// In ko, this message translates to:
+  /// **'{items}\n\n10만 자가 넘는 내용입니다. 닫기 전에 파일로 저장하는 것이 좋습니다.'**
+  String closeLargeBody(String items);
+
+  /// No description provided for @closeLargeSender.
+  ///
+  /// In ko, this message translates to:
+  /// **'라인 전송기: {name} ({size})'**
+  String closeLargeSender(String name, String size);
+
+  /// No description provided for @closeLargeEditor.
+  ///
+  /// In ko, this message translates to:
+  /// **'편집기: {name} ({size})'**
+  String closeLargeEditor(String name, String size);
+
+  /// No description provided for @closeLargeCloseAnyway.
+  ///
+  /// In ko, this message translates to:
+  /// **'저장하지 않고 닫기'**
+  String get closeLargeCloseAnyway;
+
+  /// No description provided for @closeLargeGoSave.
+  ///
+  /// In ko, this message translates to:
+  /// **'돌아가서 저장'**
+  String get closeLargeGoSave;
 
   /// No description provided for @connectDeleteProfile.
   ///
@@ -721,6 +793,12 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'놓으면 이 폴더로 복사합니다'**
   String get localDropActive;
+
+  /// No description provided for @terminalPaneTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'터미널'**
+  String get terminalPaneTitle;
 
   /// No description provided for @terminalDropPath.
   ///
@@ -1115,7 +1193,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectPromptHint.
   ///
   /// In ko, this message translates to:
-  /// **'비밀번호는 저장되지 않습니다'**
+  /// **'\"비밀번호도 저장\"을 고를 때만 저장됩니다'**
   String get connectPromptHint;
 
   /// No description provided for @settingsTooltip.
