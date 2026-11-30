@@ -81,6 +81,56 @@ class SshSessionProvider extends TerminalSession {
   /// 연결하지 않고 접속 정보만 채워 둔다 (지난번 탭을 다시 열 때). 접속 화면이 이 값으로 채워진다.
   void prefill(SshProfile profile) => _profile = profile;
 
+  // ───────────────────────── 앱을 다시 켤 때 되살리기 ─────────────────────────
+
+  /// 처음 연결되면 탐색기가 열 폴더 (지난번에 보던 곳). 없으면 홈(`.`).
+  String? _restorePath;
+
+  /// 처음 연결되면 다시 열 서버 파일들과, 그 파일들이 있던 서버.
+  ({List<RestoredDocument> docs, int current, bool visible})? _pendingEditor;
+  String? _pendingServer;
+
+  static String _serverOf(SshProfile p) => '${p.username}@${p.host}:${p.port}';
+
+  /// 지난번 상태를 걸어 둔다. 경로 없는 새 파일은 지금 바로 열고, 서버 파일은 [profile]의 서버에 연결된 뒤에 연다
+  /// (다른 서버에 연결하면 저장하지 않았던 글만 새 파일로 연다).
+  Future<void> restoreLater({
+    String? remotePath,
+    ({List<RestoredDocument> docs, int current, bool visible})? editorState,
+  }) async {
+    _restorePath = remotePath;
+    final state = editorState;
+    if (state == null || _profile == null) return;
+    final untitled = [for (final d in state.docs) if (d.path == null) d];
+    if (untitled.isNotEmpty) await editor.restoreDocuments(untitled, visible: state.visible);
+    final withPath = [for (final d in state.docs) if (d.path != null) d];
+    if (withPath.isEmpty) return;
+    _pendingEditor = (docs: withPath, current: state.current, visible: state.visible);
+    _pendingServer = _serverOf(_profile!);
+  }
+
+  Future<void> _applyPendingEditor(SshProfile profile) async {
+    final pending = _pendingEditor;
+    if (pending == null) return;
+    _pendingEditor = null;
+    if (_pendingServer == _serverOf(profile)) {
+      await editor.restoreDocuments(pending.docs, visible: pending.visible);
+    } else {
+      // 다른 서버: 그 서버의 파일을 열 수는 없으니 저장하지 않았던 글만 새 파일로 남긴다.
+      await editor.restoreDocuments([
+        for (final d in pending.docs)
+          if (d.modified && d.text != null)
+            RestoredDocument(
+              text: d.text,
+              suggestedName: p.posix.basename(d.path!),
+              encoding: d.encoding,
+              eol: d.eol,
+              bom: d.bom,
+            ),
+      ], visible: pending.visible);
+    }
+  }
+
   SessionError? get error => _error;
   String? get errorDetail => _errorDetail;
   SshProfile? get profile => _profile;
@@ -171,7 +221,11 @@ class SshSessionProvider extends TerminalSession {
       unawaited(conn.shell.done.then((_) => _onShellClosed(conn), onError: (Object _) => _onShellClosed(conn)));
       setStatus(SessionStatus.connected);
       notify();
-      await loadDir('.');
+      final restorePath = _restorePath;
+      _restorePath = null;
+      await loadDir(restorePath ?? '.');
+      if (restorePath != null && _sftpError != null) await loadDir('.'); // 그 폴더가 없어졌으면 홈
+      await _applyPendingEditor(profile);
     } on HostKeyMismatchException {
       _fail(SessionError.hostKeyMismatch, profile.host);
     } catch (e) {

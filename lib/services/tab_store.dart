@@ -5,30 +5,40 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/serial_settings.dart';
 import '../models/ssh_profile.dart';
 
-/// 다시 열 탭 하나. 비밀번호·키 암호는 어디에도 없다 (SSH는 접속 정보만 채운 접속 화면으로 다시 연다).
+/// 다시 열 탭 하나. 비밀번호·키 암호는 여기에 없다 (저장하기로 한 것은 OS 보관소에 따로 있다, `ProfileStore`).
 sealed class SavedTab {
-  const SavedTab({this.title});
+  const SavedTab({this.title, this.state});
 
   /// 사용자가 지은 탭 이름 (없으면 자동 이름).
   final String? title;
 
+  /// 탭 안의 상태 (LineSender, 편집기 파일, 터미널 화면, 탐색기 위치). 앱을 끝낼 때만 채운다 (`SessionsController`).
+  /// 글은 `DraftStore`의 파일 이름으로만 들어 있다.
+  final Map<String, Object?>? state;
+
   Map<String, Object?> toJson();
 
-  /// [toJson]의 결과에 이름을 덧붙인다.
-  Map<String, Object?> withTitle(Map<String, Object?> json) => title == null ? json : {...json, 'title': title};
+  /// [toJson]의 결과에 이름과 상태를 덧붙인다.
+  Map<String, Object?> withTitle(Map<String, Object?> json) => {
+    ...json,
+    'title': ?title,
+    'state': ?state,
+  };
 
   static SavedTab? fromJson(Object? json) {
     if (json is! Map) return null;
     final rawTitle = json['title'];
     final title = rawTitle is String && rawTitle.trim().isNotEmpty ? rawTitle.trim() : null;
+    final rawState = json['state'];
+    final state = rawState is Map ? rawState.cast<String, Object?>() : null;
     try {
       switch (json['type']) {
         case 'ssh':
           final profile = SshProfile.fromJson(json['profile']);
-          return profile == null ? null : SavedSshTab(profile, title: title);
+          return profile == null ? null : SavedSshTab(profile, title: title, state: state);
         case 'local':
           final shell = json['shell'], folder = json['folder'];
-          return shell is String && folder is String ? SavedLocalTab(shell, folder, title: title) : null;
+          return shell is String && folder is String ? SavedLocalTab(shell, folder, title: title, state: state) : null;
         case 'serial':
           final folder = json['folder'], s = json['settings'];
           if (folder is! String || s is! Map || s['port'] is! String) return null;
@@ -43,6 +53,7 @@ sealed class SavedTab {
             ),
             folder,
             title: title,
+            state: state,
           );
       }
     } catch (_) {}
@@ -51,7 +62,7 @@ sealed class SavedTab {
 }
 
 class SavedSshTab extends SavedTab {
-  const SavedSshTab(this.profile, {super.title});
+  const SavedSshTab(this.profile, {super.title, super.state});
   final SshProfile profile;
 
   @override
@@ -59,7 +70,7 @@ class SavedSshTab extends SavedTab {
 }
 
 class SavedLocalTab extends SavedTab {
-  const SavedLocalTab(this.shellId, this.folder, {super.title});
+  const SavedLocalTab(this.shellId, this.folder, {super.title, super.state});
   final String shellId;
   final String folder;
 
@@ -68,7 +79,7 @@ class SavedLocalTab extends SavedTab {
 }
 
 class SavedSerialTab extends SavedTab {
-  const SavedSerialTab(this.settings, this.folder, {super.title});
+  const SavedSerialTab(this.settings, this.folder, {super.title, super.state});
   final SerialSettings settings;
   final String folder;
 

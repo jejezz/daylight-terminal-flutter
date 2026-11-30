@@ -140,15 +140,33 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 - 네이티브 `libserialport`는 플러그인이 빌드한다. macOS는 podspec이 `autogen.sh`/`configure`를 돌려서 `brew install automake libtool`이,
   Linux는 `libudev-dev`가 필요하다 (`release.yml`에 설치 단계가 있다). 앱 샌드박스와는 무관하다.
 
-## 열어 둔 탭 기억·복원
+## 지난번 작업 되살리기 (탭·연결·글)
 
-- 앱을 켤 때 지난번에 열어 둔 탭을 다시 연다 (설정 창 "시작" 섹션, 키 `restore_tabs`, 기본 켜짐). 저장은 `SessionsController`가
-  탭을 열고 닫거나 바꿀 때, 탭 안의 상태가 바뀔 때(1초 모아서), 앱을 끝낼 때 한다 (`tab_store.dart`, 키 `open_tabs`, 같으면 쓰지 않는다).
-- **로컬 셸**: 같은 셸을 마지막 폴더에서 바로 연다 (셸이 지금 없으면 건너뛰고, 폴더가 없으면 홈). **SSH**: 접속 정보(호스트·포트·사용자·키 경로·이름)만
-  채운 접속 화면으로 연다 — 비밀번호·키 암호는 저장하지 않으니 자동 접속하지 않는다 (`SshSessionProvider.prefill`). **시리얼**: 포트·속도 등만 채우고
-  장치를 자동으로 열지 않는다 (`SerialSession.prefill`). 접속하지 않은 빈 SSH 탭은 저장하지 않는다.
-- 복원은 `loadShells()` 뒤에 한 번(`restoreTabs`), 사용자가 처음 탭을 건드리기 전일 때만 한다. 복원이 끝나기 전에는 저장하지 않는다 (처음의 빈 탭이
-  지난번 기록을 덮어쓰지 않게). 설정을 끄면 저장해 둔 것을 지운다. 컨트롤러에 `tabStore`·`restorePrefs`를 주지 않으면(테스트) 기억하지 않는다.
+- 설정 창 "시작·권한" 탭의 3단 선택 (`restore_prefs.dart`, 키 `restore_mode`): **물어보기(기본)** / 항상 되살리기 / 되살리지 않기.
+  예전 키 `restore_tabs`가 false였으면 "되살리지 않기"로 옮긴다. "되살리지 않기"를 고르면 저장해 둔 탭과 글을 지운다.
+- 저장: 탭 목록은 지금처럼 바뀔 때마다(1초 모아서) `open_tabs`에. **탭 안의 상태는 앱을 끝낼 때만**(`prepareForExit`, 관리자 권한 재시작의 `saveTabsNow`)
+  `SavedTab.state`에 넣는다 (`state/tab_state.dart`의 `TabStateCodec`): LineSender 글·파일, 편집기 파일(바뀌었거나 새 파일이면 글도, 크기·수정 시각),
+  터미널 화면(색 없는 글, 끝에서 512K자), SSH 탐색기 폴더, 그때 연결되어 있었는가. **글은 설정이 아니라 파일로** `DraftStore`
+  (`services/draft_store.dart`: Windows `%LOCALAPPDATA%\Daylight Terminal\drafts`, macOS `~/Library/Application Support/Daylight Terminal/drafts`,
+  Linux `$XDG_DATA_HOME/daylight-terminal/drafts`)에 평문으로 쓰고 상태에는 이름만 넣는다. 평소 저장은 상태를 담지 않으므로, 켠 뒤에 앱이 비정상 종료되면 다음에는 탭 목록만 되살아난다 (`prepareForExit` 뒤에는 저장을 멈춰 방금 쓴 상태를 덮지 않는다).
+- 켤 때: `loadShells()` 뒤 `restoreTabs`가 "물어보기"면 `askRestore`(`widgets/restore_dialog.dart`: 탭 목록, 저장하지 않은 글이 몇 개 사라지는지)로 묻는다.
+  "새로 시작"이면 저장해 둔 탭과 글을 지운다. 되살리면:
+  - **로컬 셸**: 같은 셸을 마지막 폴더에서 다시 띄운다 (셸이 지금 없으면 건너뛰고, 폴더가 없으면 홈). 실행 중이던 프로그램은 되살릴 수 없다.
+  - **SSH**: 끝낼 때 연결되어 있었으면 **비밀번호를 저장해 두었거나 암호 없는 키일 때만** 자동으로 다시 연결한다 (`_autoConnect`, `SSHKeyPair.isEncryptedPem`).
+    실패하면 3초·8초 뒤에 다시 해 보고(`autoConnectRetryDelays`, 호스트 키 불일치는 다시 하지 않음), 시도·건너뜀·실패 이유는 진단 기록(`restore.ssh[…]`, `exit.save ssh[…]`)에 남긴다.
+    아니면 탭 화면은 그대로 보이고 터미널 자리에 비밀번호를 넣는 다시 연결 폼이 뜬다. 연결되면 지난번 폴더를 열고(없으면 홈) 서버 파일을 다시 연다
+    (`SshSessionProvider.restoreLater`). 다른 서버에 연결하면 저장하지 않았던 글만 새 파일로 남긴다. 저장한 적 없는 새 파일은 연결 전에 바로 열린다.
+  - **시리얼**: 그 포트가 지금 있으면(`serialPorts`) 다시 연다. 없으면 연결 폼(터미널 자리).
+  - 터미널 화면은 지난 글 뒤에 흐린 구분선을 넣고 이어 쓴다. LineSender는 글·파일·변경 여부를 되살린다 (서버에서 끌어온 임시 사본은 파일 연결을 버린다).
+  - 편집기는 경로로 다시 열고 저장하지 않았던 글로 바꾼다 (`RemoteEditorController.restoreDocuments`). 그사이 파일이 바뀌었으면 지난번 크기·수정 시각을
+    기준으로 남겨 **저장할 때 충돌로 묻는다**. 열 수 없는 파일은 저장하지 않은 글이 있을 때만 새 파일로 연다.
+  - 되살리는 동안에는 진행 막(`RestoreOverlay`: 스피너, 막대, "순번/전체 · 탭 이름")이 화면을 덮고 단축키도 막는다. 탭은 하나씩 되살리고
+    탭마다 `yieldToUi`(main.dart: 프레임 하나 + 60ms)로 화면이 그릴 틈을 준다 — 셸 띄우기(ConPTY)가 UI 스레드를 잠깐 멈춰서 한꺼번에 하면 멈춘 것처럼 보였다.
+    진행 막은 적어도 2초 보인다(`minimumProgressTime`, 탭이 하나뿐이면 깜박인 것처럼 보여서). SSH 연결은 기다리지 않는다(탭 안에 진행이 보인다). 되살리는 중에 앱을 끝내면 거기서 멈추고 저장해 둔 것을 덮지 않는다.
+  - 상태를 되살린 탭은 연결 전에도 탭 화면을 보여 준다 (`TerminalSession.showsLayout` / `markRestored`).
+- 복원은 사용자가 처음 탭을 건드리기 전일 때만 한다 (묻는 동안 건드려도 하지 않는다). 복원이 끝나기 전에는 저장하지 않는다.
+  컨트롤러에 `tabStore`·`restorePrefs`를 주지 않으면(테스트) 기억하지 않고, `draftStore`가 없으면 탭 목록만 기억한다. 테스트: `test/restore_session_test.dart`.
+- 실제 SSH 서버로 자동 재연결·서버 파일 다시 열기는 자동 테스트로 확인하지 못했다 (편집기 쪽은 가짜 파일 계층으로만).
 
 ## LineSender를 편집기처럼 (불러오기/저장)
 

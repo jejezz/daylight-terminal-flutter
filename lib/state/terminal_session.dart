@@ -105,7 +105,18 @@ abstract class TerminalSession extends ChangeNotifier {
   String? get logFilePath => _log.filePath;
 
   @protected
-  void setStatus(SessionStatus value) => _status = value;
+  void setStatus(SessionStatus value) {
+    _status = value;
+    if (value == SessionStatus.connected) _showsLayout = true;
+  }
+
+  /// 탭 화면(탐색기·터미널·편집기·LineSender)을 보여 주는가. 한 번 연결되었거나 지난번 상태를 되살린 탭은 연결이 끊겨도
+  /// 배치를 유지하고 터미널 자리만 다시 연결 폼이 된다. 아직 아무것도 없는 탭은 접속 폼이 화면 전체다.
+  bool get showsLayout => _showsLayout || connected;
+  bool _showsLayout = false;
+
+  /// 지난번 상태를 되살렸다 — 연결 전에도 탭 화면을 보여 준다.
+  void markRestored() => _showsLayout = true;
 
   /// 해제된 뒤에는 알리지 않는다.
   @protected
