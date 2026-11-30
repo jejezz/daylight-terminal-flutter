@@ -12,6 +12,7 @@ import 'package:daylight_terminal/widgets/line_sender.dart';
 import 'package:daylight_terminal/widgets/local_folder_pane.dart';
 import 'package:daylight_terminal/state/local_folder_session.dart';
 import 'package:daylight_terminal/widgets/terminal_pane.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -86,6 +87,25 @@ void main() {
   }
 
   Rect rectOf(WidgetTester tester, Type type) => tester.getRect(find.byType(type));
+  testWidgets('pane sizes come from the session, and dragging a divider updates them', (tester) async {
+    await openLocalTab(tester);
+    final sessions = tester.element(find.byType(HomeScreen)).read<SessionsController>();
+    final session = sessions.current! as LocalFolderSession;
+    session.paneSizes.explorerWidth = 450;
+    session.setExplorerVisible(false);
+    await settle(tester);
+    session.setExplorerVisible(true);
+    await settle(tester);
+    expect(rectOf(tester, LocalFolderPane).width, 450);
+
+    // 탐색기 오른쪽 구분선을 끈다.
+    final edge = rectOf(tester, LocalFolderPane).centerRight + const Offset(3, 0);
+    await tester.dragFrom(edge, const Offset(-80, 0), touchSlopX: 0, kind: PointerDeviceKind.mouse);
+    await settle(tester);
+    expect(session.paneSizes.explorerWidth, closeTo(370, 2));
+    expect(rectOf(tester, LocalFolderPane).width, session.paneSizes.explorerWidth);
+  });
+
   testWidgets('the explorer collapses to a thin handle on the left and comes back, per tab', (tester) async {
     await openLocalTab(tester);
     final sessions = tester.element(find.byType(HomeScreen)).read<SessionsController>();

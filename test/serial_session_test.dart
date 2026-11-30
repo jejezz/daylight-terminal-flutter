@@ -158,6 +158,14 @@ void main() {
   });
 
   group('hexDump', () {
+    test('a partly dropped first row keeps the address and byte positions', () {
+      final row = hexDumpRow([0x41, 0x42], 18, 1);
+      expect(row, startsWith('00000010        41 42 '));
+      expect(row, endsWith('|  AB|'));
+    });
+
+    test('hex values only', () => expect(hexValues('ABCD'.codeUnits, 1, 3), '42 43'));
+
     test('16바이트씩 오프셋·hex·ASCII로 나눈다', () {
       final out = hexDump('Hello, serial!!\n'.codeUnits);
       expect(out, startsWith('00000000  48 65 6c 6c 6f 2c 20 73'));

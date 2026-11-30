@@ -11,6 +11,7 @@ import '../settings/sender_prefs.dart';
 import '../state/sessions_controller.dart';
 import '../state/local_folder_session.dart';
 import '../state/local_shell_session.dart';
+import '../state/pane_sizes.dart';
 import '../state/remote_editor_controller.dart';
 import '../state/serial_session.dart';
 import '../state/ssh_session_provider.dart';
@@ -208,13 +209,8 @@ class _SessionView extends StatefulWidget {
 }
 
 class _SessionViewState extends State<_SessionView> {
-  double _explorerWidth = 320;
-  double _senderHeight = 160;
-  double _editorWidth = 460;
-
-  /// LineSender와 편집기 자리를 바꿨을 때(`SenderPrefs.swapped`)의 크기: 오른쪽 LineSender 폭, 터미널 아래 편집기 높이.
-  double _senderWidth = 380;
-  double _editorHeight = 300;
+  /// 칸 크기는 탭(세션)이 들고 있다 — 지난번 작업을 되살릴 때 같이 돌아온다.
+  PaneSizes get _sizes => widget.session.paneSizes;
 
   /// 구분선을 누른 순간의 칸 크기 (끄는 동안 이 값에 움직인 거리를 더해 크기를 정한다).
   double _dragBase = 0;
@@ -301,19 +297,19 @@ class _SessionViewState extends State<_SessionView> {
               final double rightWidth;
               final double rightSpace;
               if (swapped) {
-                rightWidth = _senderWidth.clamp(_minSenderWidth, maxRight);
+                rightWidth = _sizes.senderWidth.clamp(_minSenderWidth, maxRight);
                 rightSpace = rightWidth + 6;
               } else {
-                rightWidth = _editorWidth.clamp(_minEditor, maxRight);
+                rightWidth = _sizes.editorWidth.clamp(_minEditor, maxRight);
                 rightSpace = editorOpen ? rightWidth + 6 : (editorHandle ? _editorHandleWidth : 0.0);
               }
               final maxExplorer = (box.maxWidth - _minTerminal - rightSpace).clamp(_minExplorer, 800.0);
-              final explorer = _explorerWidth.clamp(_minExplorer, maxExplorer);
+              final explorer = _sizes.explorerWidth.clamp(_minExplorer, maxExplorer);
               // 터미널 아래 칸: 보통은 LineSender, 바꾸면 편집기(접히면 가로 손잡이).
               final maxSender = (box.maxHeight - 120).clamp(_minSender, 600.0);
-              final sender = _senderHeight.clamp(_minSender, maxSender);
+              final sender = _sizes.senderHeight.clamp(_minSender, maxSender);
               final maxEditorHeight = (box.maxHeight - 120).clamp(_minEditorHeight, 900.0);
-              final editorHeight = _editorHeight.clamp(_minEditorHeight, maxEditorHeight);
+              final editorHeight = _sizes.editorHeight.clamp(_minEditorHeight, maxEditorHeight);
 
               final List<Widget> below;
               if (!swapped) {
@@ -322,7 +318,7 @@ class _SessionViewState extends State<_SessionView> {
                     axis: Axis.horizontal,
                     color: scheme.outlineVariant,
                     onDragStart: () => _dragBase = sender,
-                    onDrag: (d) => setState(() => _senderHeight = (_dragBase - d).clamp(_minSender, maxSender)),
+                    onDrag: (d) => setState(() => _sizes.senderHeight = (_dragBase - d).clamp(_minSender, maxSender)),
                   ),
                   SizedBox(height: sender, child: senderPane),
                 ];
@@ -333,7 +329,7 @@ class _SessionViewState extends State<_SessionView> {
                     color: scheme.outlineVariant,
                     onDragStart: () => _dragBase = editorHeight,
                     onDrag: (d) =>
-                        setState(() => _editorHeight = (_dragBase - d).clamp(_minEditorHeight, maxEditorHeight)),
+                        setState(() => _sizes.editorHeight = (_dragBase - d).clamp(_minEditorHeight, maxEditorHeight)),
                   ),
                   SizedBox(height: editorHeight, child: editorPane(editor)),
                 ];
@@ -348,7 +344,7 @@ class _SessionViewState extends State<_SessionView> {
                     axis: Axis.vertical,
                     color: scheme.outlineVariant,
                     onDragStart: () => _dragBase = rightWidth,
-                    onDrag: (d) => setState(() => _senderWidth = (_dragBase - d).clamp(_minSenderWidth, maxRight)),
+                    onDrag: (d) => setState(() => _sizes.senderWidth = (_dragBase - d).clamp(_minSenderWidth, maxRight)),
                   ),
                   SizedBox(width: rightWidth, child: senderPane),
                 ];
@@ -359,7 +355,7 @@ class _SessionViewState extends State<_SessionView> {
                     color: scheme.outlineVariant,
                     onDragStart: () => _dragBase = rightWidth,
                     // 오른쪽 칸이라 왼쪽으로 끌면 넓어진다.
-                    onDrag: (d) => setState(() => _editorWidth = (_dragBase - d).clamp(_minEditor, maxRight)),
+                    onDrag: (d) => setState(() => _sizes.editorWidth = (_dragBase - d).clamp(_minEditor, maxRight)),
                   ),
                   SizedBox(width: rightWidth, child: editorPane(editor)),
                 ];
@@ -382,7 +378,7 @@ class _SessionViewState extends State<_SessionView> {
                       axis: Axis.vertical,
                       color: scheme.outlineVariant,
                       onDragStart: () => _dragBase = explorer,
-                      onDrag: (d) => setState(() => _explorerWidth = (_dragBase + d).clamp(_minExplorer, maxExplorer)),
+                      onDrag: (d) => setState(() => _sizes.explorerWidth = (_dragBase + d).clamp(_minExplorer, maxExplorer)),
                     ),
                   ] else
                     ExplorerHandle(session: widget.session).help(explorerHelp),

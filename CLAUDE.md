@@ -146,7 +146,7 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
   예전 키 `restore_tabs`가 false였으면 "되살리지 않기"로 옮긴다. "되살리지 않기"를 고르면 저장해 둔 탭과 글을 지운다.
 - 저장: 탭 목록은 지금처럼 바뀔 때마다(1초 모아서) `open_tabs`에. **탭 안의 상태는 앱을 끝낼 때만**(`prepareForExit`, 관리자 권한 재시작의 `saveTabsNow`)
   `SavedTab.state`에 넣는다 (`state/tab_state.dart`의 `TabStateCodec`): LineSender 글·파일, 편집기 파일(바뀌었거나 새 파일이면 글도, 크기·수정 시각),
-  터미널 화면(색 없는 글, 끝에서 512K자), SSH 탐색기 폴더, 그때 연결되어 있었는가. **글은 설정이 아니라 파일로** `DraftStore`
+  터미널 화면(색 없는 글, 끝에서 512K자), SSH 탐색기 폴더, 탐색기 접힘(`explorer`), 칸 크기(`sizes`, `state/pane_sizes.dart`), 그때 연결되어 있었는가. **글은 설정이 아니라 파일로** `DraftStore`
   (`services/draft_store.dart`: Windows `%LOCALAPPDATA%\Daylight Terminal\drafts`, macOS `~/Library/Application Support/Daylight Terminal/drafts`,
   Linux `$XDG_DATA_HOME/daylight-terminal/drafts`)에 평문으로 쓰고 상태에는 이름만 넣는다. 평소 저장은 상태를 담지 않으므로, 켠 뒤에 앱이 비정상 종료되면 다음에는 탭 목록만 되살아난다 (`prepareForExit` 뒤에는 저장을 멈춰 방금 쓴 상태를 덮지 않는다).
 - 켤 때: `loadShells()` 뒤 `restoreTabs`가 "물어보기"면 `askRestore`(`widgets/restore_dialog.dart`: 탭 목록, 저장하지 않은 글이 몇 개 사라지는지)로 묻는다.
@@ -299,11 +299,11 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
   자리를 바꿀 수 있어서 두 칸은 **제목과 고정 색**으로 구별한다 (`widgets/pane_title.dart`의 `PaneTitle`/`PaneColors`, 팔레트와 상관없이 고정):
   라인 전송기 = 청록(이름 줄 맨 앞의 `라인 전송기` 제목, 아이콘 listBullets — 전송 버튼과 같은 paperPlaneTilt는 테스트가 아이콘으로 버튼을 찾아서 쓰지 않는다; 입력 상자 윤곽선),
   편집기 = 보라(파일 탭 줄 맨 앞의 `편집기` 제목, 탭 줄 위쪽 2px 띠, 접힌 손잡이의 띠와 아이콘).
-  두 칸 모두 `GlobalKey`로 옮겨서 자리를 바꿔도 LineSender 글·편집 중인 파일이 그대로다. 크기는 배치마다 따로 기억한다(탭이 살아 있는 동안만). 편집기가 없는 탭은 바꾸지 않는다.
+  두 칸 모두 `GlobalKey`로 옮겨서 자리를 바꿔도 LineSender 글·편집 중인 파일이 그대로다. 크기는 배치마다 따로, 탭마다 기억한다(`TerminalSession.paneSizes`, 지난번 작업을 되살릴 때 같이 돌아온다). 편집기가 없는 탭은 바꾸지 않는다.
   `SenderPrefs`가 트리에 없으면(테스트) ⇆ 버튼이 없고 보통 배치다 (`test/sender_editor_swap_test.dart`).
 
 - **탐색기 접기/펼치기**: 탐색기 헤더 맨 오른쪽의 ◂ 버튼(`PaneHeader.onHide`, SFTP·로컬 폴더 뷰 공통)으로 접으면 왼쪽에 폭 36의 손잡이(`ExplorerHandle`, `home_screen.dart`)만 남고
-  그 자리는 터미널(과 아래·오른쪽 칸)이 쓴다. 손잡이의 폴더 버튼으로 다시 펼친다. 상태는 탭마다(`TerminalSession.explorerVisible`)이고 저장하지 않는다.
+  그 자리는 터미널(과 아래·오른쪽 칸)이 쓴다. 손잡이의 폴더 버튼으로 다시 펼친다. 상태는 탭마다(`TerminalSession.explorerVisible`)이고, 지난번 작업을 되살릴 때 접힘도 되살린다.
   접으면 탐색기 위젯이 트리에서 빠지므로 행 선택은 사라지지만 폴더 위치는 세션에 남는다 (`test/explorer_collapse_test.dart`).
 
 - **구분선 끌기**(`widgets/pane_divider.dart`, `PaneDivider`; 탐색기·편집기·LineSender 칸 공통)는 이벤트마다 움직인 양을 더하지 않고 **누른 자리에서의 누적 거리**로 크기를 정한다 (`onDragStart`에서 크기를 기억).
@@ -323,6 +323,21 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 - 끊을 때는 묻지 않는다(내용이 남으니까). 대신 **닫을 때** 10만 자 이상의 저장하지 않은 내용이 있으면 "저장하지 않고 닫기 / 돌아가서 저장"을 묻는다
   (`widgets/large_content_guard.dart`): 탭을 닫을 때는 LineSender만(편집기 파일은 원래대로 하나씩 묻는다), 앱을 끝낼 때(`didRequestAppExit`)는 모든 탭의
   LineSender와 편집기 파일. 돌아가면 그 탭을 고르고 종료를 취소한다.
+
+## 자동 스크롤 멈춤·재개 (Logcat 방식)
+
+- 터미널과 시리얼 Hex 보기 모두: 새 출력을 따라가다가, 위로 스크롤하거나 터미널 아래 줄의 `follow-toggle` 버튼(⤓)을 누르면 **보던 자리에 멈춘다**.
+  맨 아래로 스크롤하거나, 오른쪽 아래의 "맨 아래로 (새 출력 N줄)" 버튼(`JumpToBottomButton`)이나 아래 줄 버튼을 누르면 다시 따라간다. 터미널은 키 입력과
+  화면 지우기 단축키로도 다시 따라간다. 멈춘 동안에는 프로그램의 화면 지우기(`watch`, `clear` 출력)가 화면을 끌어내리지 않는다.
+- 스크롤백(터미널)·2MB 한도(Hex)가 차서 오래된 줄이 버려지면 그만큼 스크롤 위치를 올려 읽던 글을 그대로 둔다 (맨 위 줄을 보고 있으면 어쩔 수 없이 바뀐다).
+- 상태는 `TerminalFollow`(`packages/xterm2`, `PATCHES.md`): 터미널은 `TerminalSession.follow`, Hex는 `SerialSession.hexView.follow`. 새 터미널 화면(다시 연결)은 맨 아래에서 시작한다.
+
+## 시리얼 Hex 보기의 선택·복사
+
+- 보이는 줄만 만든다(`ListView.builder`, 고정 줄 높이, 좁으면 가로 스크롤). 터미널처럼 화면 글자 배율은 받지 않는다.
+- **줄 단위** 선택: 클릭, Shift+클릭, 끌기, Ctrl+A(⌘A), Esc로 해제. 고르면 자동 스크롤을 멈춘다. Ctrl+C(⌘C)와 오른쪽 클릭 메뉴로 복사.
+- 아래 줄의 복사·저장 버튼은 Hex 보기에서는 Hex가 대상이다(고른 줄, 없으면 전체): 복사는 "화면 그대로" / "Hex 값만", 저장은 덤프 글(.txt) / 원본 바이너리(.bin).
+- 상태와 복사 글은 `state/hex_view_controller.dart`. 줄 번호는 받은 순서의 절대 위치/16이라 오래된 바이트를 버려도(`rawOffset`) 선택이 같은 데이터를 가리키고 주소도 이어진다.
 
 ## 알려진 한계
 

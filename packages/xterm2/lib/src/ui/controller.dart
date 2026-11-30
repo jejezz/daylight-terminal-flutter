@@ -1,3 +1,4 @@
+import 'package:xterm2/src/ui/follow.dart';
 import 'package:flutter/material.dart';
 import 'package:meta/meta.dart';
 import 'package:xterm2/src/base/disposable.dart';
@@ -18,9 +19,15 @@ class TerminalController with ChangeNotifier {
       PointerInput.scroll,
     }),
     bool suspendPointerInput = false,
-  })  : _selectionMode = selectionMode,
+    TerminalFollow? follow,
+  })  : follow = follow ?? TerminalFollow(),
+        _selectionMode = selectionMode,
         _pointerInputs = pointerInputs,
         _suspendPointerInputs = suspendPointerInput;
+
+  /// Whether the view follows new output (auto scroll). Pass your own to keep
+  /// or drive the state from outside the view.
+  final TerminalFollow follow;
 
   CellAnchor? _selectionBase;
   CellAnchor? _selectionExtent;

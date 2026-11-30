@@ -1,14 +1,19 @@
 // portside-flutter의 terminal_session_provider.dart에서 가져와 TerminalSession 위에 다시 만들었다.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_libserialport/flutter_libserialport.dart';
+import 'package:path/path.dart' as p;
 
 import '../models/line_ending.dart';
 import '../models/serial_settings.dart';
 import '../services/ansi_codepage.dart';
+import '../services/log_file_service.dart';
 import '../services/serial_service.dart';
+import 'hex_view_controller.dart';
 import 'local_folder_session.dart';
 import 'terminal_session.dart';
 
@@ -52,6 +57,13 @@ class SerialSession extends LocalFolderSession {
   SerialSettings? get activeSettings => _active;
   SerialServiceException? get error => _error;
   List<int> get rawBytes => _rawBytes;
+
+  /// 오래되어 버린 바이트 수 — [rawBytes]의 첫 바이트의 절대 위치.
+  int get rawOffset => _rawTrimmed;
+  int _rawTrimmed = 0;
+
+  /// Hex 보기의 자동 스크롤과 줄 선택.
+  late final HexViewController hexView = HexViewController(bytes: () => _rawBytes, base: () => _rawTrimmed);
   int get byteCount => _rawBytes.length;
   bool get localEcho => _localEcho;
   SerialViewMode get viewMode => _viewMode;
@@ -144,6 +156,28 @@ class SerialSession extends LocalFolderSession {
     notify();
   }
 
+  /// Hex 보기의 선택한 줄(없으면 전체)을 저장 위치를 물어 파일로 쓴다. [binary]면 원본 바이트, 아니면 덤프 글.
+  /// 취소하거나 쓸 것이 없으면 null.
+  Future<String?> saveHexToFile({required bool binary, required String confirmButtonText}) async {
+    if (hexView.rowCount == 0) return null;
+    // 대화상자가 떠 있는 동안 데이터가 더 들어와도, 누른 순간의 내용을 저장한다.
+    final raw = binary ? hexView.rawTarget() : null;
+    final text = binary ? null : hexView.text();
+    final location = await getSaveLocation(
+      initialDirectory: await LogFileService.defaultDirectory(),
+      suggestedName: p.setExtension(LogFileService.suggestedFileName(logName), binary ? '.bin' : '.txt'),
+      confirmButtonText: confirmButtonText,
+    );
+    if (location == null) return null;
+    final file = File(location.path);
+    if (raw != null) {
+      await file.writeAsBytes(raw);
+    } else {
+      await file.writeAsString(text!);
+    }
+    return location.path;
+  }
+
   // ───────────────────────── 연결 ─────────────────────────
 
   /// [settings](없으면 폼에서 고른 값)로 포트를 연다. 실패하면 [SessionStatus.error]와 [error]가 남는다.
@@ -205,7 +239,9 @@ class SerialSession extends LocalFolderSession {
   void handleOutput(Uint8List chunk) {
     _rawBytes.addAll(chunk);
     if (_rawBytes.length > _rawBytesTrimAt) {
-      _rawBytes.removeRange(0, _rawBytes.length - _maxRawBytes);
+      final drop = _rawBytes.length - _maxRawBytes;
+      _rawBytes.removeRange(0, drop);
+      _rawTrimmed += drop;
     }
     super.handleOutput(chunk);
     _scheduleNotify();
@@ -254,6 +290,7 @@ class SerialSession extends LocalFolderSession {
 
   @override
   void dispose() {
+    hexView.dispose();
     _release();
     super.dispose();
   }

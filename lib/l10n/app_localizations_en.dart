@@ -1113,6 +1113,50 @@ class AppLocalizationsEn extends AppLocalizations {
       'Start / stop recording\nRecord the terminal output to a file. Available while connected.';
 
   @override
+  String get helpStatusFollow =>
+      'Auto scroll\nWhen on, the view follows new output. Scroll up or press this button to hold the view; go to the bottom or type to follow again.';
+
+  @override
+  String get jumpToBottom => 'Jump to bottom';
+
+  @override
+  String jumpToBottomNew(int count) {
+    return 'Jump to bottom ($count new lines)';
+  }
+
+  @override
+  String get followPauseTooltip => 'Pause auto scroll';
+
+  @override
+  String get followResumeTooltip => 'Resume auto scroll';
+
+  @override
+  String get hexCopyTooltip => 'Copy hex (selected rows, or everything)';
+
+  @override
+  String get hexCopyDump => 'Copy as shown (offset, hex, ASCII)';
+
+  @override
+  String get hexCopyValues => 'Copy hex values only';
+
+  @override
+  String get hexSelectAll => 'Select all';
+
+  @override
+  String hexCopied(int count) {
+    return 'Copied $count rows';
+  }
+
+  @override
+  String get hexSaveTooltip => 'Save hex (selected rows, or everything)';
+
+  @override
+  String get hexSaveDump => 'Save as a hex dump (.txt)';
+
+  @override
+  String get hexSaveBinary => 'Save the raw bytes (.bin)';
+
+  @override
   String get helpStatusRevealLog =>
       'Show log file\nOpen the folder containing the recording in your file manager.';
 
