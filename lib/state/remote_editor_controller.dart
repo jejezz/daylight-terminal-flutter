@@ -302,6 +302,41 @@ class RemoteEditorController extends ChangeNotifier {
     doc._replaceWith(await RemoteText.open(fs, path));
   }
 
+  // ───────────────────────── 앱을 다시 켤 때 되살리기 ─────────────────────────
+
+  /// 지난번에 열려 있던 파일들을 되살린다 ([RestoredDocument]). 경로가 있는 파일은 다시 열고, 저장하지 않았던 글이
+  /// 있으면 그 글로 바꾼다. 그사이 파일이 바뀌었으면(크기·수정 시각이 지난번과 다르면) 지난번 상태를 기준으로 남겨서
+  /// 저장할 때 충돌로 묻게 한다. 열 수 없는 파일은 저장하지 않은 글이 있을 때만 새 파일(제목 없음)로 연다.
+  Future<void> restoreDocuments(List<RestoredDocument> docs, {int current = -1, bool visible = true}) async {
+    final opened = <EditorDocument>[];
+    for (final r in docs) {
+      final initial = SenderDocument(r.text ?? '', r.eol, bom: r.bom, encoding: r.encoding);
+      EditorDocument? doc;
+      final path = r.path;
+      if (path != null) {
+        try {
+          doc = await open(path);
+          if (r.modified && r.text != null) {
+            if (r.stat != null && !doc.file!.stat.sameAs(r.stat!)) {
+              doc._file = RemoteTextFile(doc._file!.path, doc._file!.document, r.stat!);
+            }
+            doc.setEncoding(r.encoding);
+            doc.text.text = r.text!;
+          }
+        } catch (_) {
+          doc = r.modified && r.text != null
+              ? newDocument(initial: initial, suggestedName: pathContext.basename(path))
+              : null;
+        }
+      } else if (r.text != null) {
+        doc = newDocument(initial: initial, suggestedName: r.suggestedName);
+      }
+      if (doc != null) opened.add(doc);
+    }
+    if (current >= 0 && current < opened.length) select(opened[current]);
+    setVisible(visible);
+  }
+
   /// [doc]을 닫는다. 저장하지 않은 변경을 묻는 것은 부른 쪽의 몫이다. 마지막 파일을 닫아도 칸은 펼쳐진 채로 남는다.
   void close(EditorDocument doc) {
     final i = _docs.indexOf(doc);
@@ -340,4 +375,32 @@ class RemoteEditorController extends ChangeNotifier {
     _docs.clear();
     super.dispose();
   }
+}
+
+/// 앱을 끝낼 때 적어 둔 편집기 파일 하나 ([RemoteEditorController.restoreDocuments]).
+class RestoredDocument {
+  const RestoredDocument({
+    this.path,
+    this.text,
+    this.suggestedName,
+    this.modified = false,
+    this.encoding = TextEncoding.utf8,
+    this.eol = '\n',
+    this.bom = false,
+    this.stat,
+  });
+
+  /// 파일 경로. 저장한 적 없는 새 파일이면 null.
+  final String? path;
+
+  /// 저장하지 않은 글 (새 파일이거나 바뀐 파일일 때만). 없으면 파일을 그대로 다시 연다.
+  final String? text;
+  final String? suggestedName;
+  final bool modified;
+  final TextEncoding encoding;
+  final String eol;
+  final bool bom;
+
+  /// 지난번에 연 때의 파일 크기·수정 시각 (그사이 바뀌었는지 보려고).
+  final RemoteStat? stat;
 }

@@ -1,32 +1,58 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 시작할 때 마지막에 열어 둔 탭을 다시 여는지. 설정 키는 `restore_tabs`(기본 켜짐).
-class RestorePrefs extends ChangeNotifier {
-  RestorePrefs._(this._prefs, this._enabled);
+/// 앱을 켤 때 지난번 작업(탭, 연결, 편집기·LineSender 내용)을 되살리는 방법.
+enum RestoreMode {
+  /// 켤 때마다 물어본다 (기본).
+  ask,
 
-  static const _key = 'restore_tabs';
+  /// 묻지 않고 되살린다.
+  always,
+
+  /// 되살리지 않고 기억도 하지 않는다.
+  never,
+}
+
+/// 설정 키는 `restore_mode`(ask/always/never). 예전 키 `restore_tabs`(bool)가 false였으면 never로 옮긴다.
+class RestorePrefs extends ChangeNotifier {
+  RestorePrefs._(this._prefs, this._mode);
+
+  static const _key = 'restore_mode';
+  static const _legacyKey = 'restore_tabs';
 
   final SharedPreferences _prefs;
-  bool _enabled;
+  RestoreMode _mode;
 
   static Future<RestorePrefs> load() async {
     final prefs = await SharedPreferences.getInstance();
-    return RestorePrefs._(prefs, prefs.getBool(_key) ?? true);
+    final saved = RestoreMode.values.asNameMap()[prefs.getString(_key)];
+    final legacy = prefs.getBool(_legacyKey);
+    return RestorePrefs._(prefs, saved ?? (legacy == false ? RestoreMode.never : RestoreMode.ask));
   }
 
-  bool get enabled => _enabled;
+  RestoreMode get mode => _mode;
 
-  Future<void> setEnabled(bool value) async {
-    if (value == _enabled) return;
-    _enabled = value;
+  /// 기억하는가 (never가 아니면).
+  bool get enabled => _mode != RestoreMode.never;
+
+  Future<void> setMode(RestoreMode value) async {
+    if (value == _mode) return;
+    _mode = value;
     notifyListeners();
-    await _prefs.setBool(_key, value);
+    await _prefs.setString(_key, value.name);
+    await _prefs.remove(_legacyKey);
+  }
+
+  /// 켜면 [RestoreMode.ask], 끄면 [RestoreMode.never].
+  Future<void> setEnabled(bool value) async {
+    if (value == enabled) return;
+    await setMode(value ? RestoreMode.ask : RestoreMode.never);
   }
 
   Future<void> reset() async {
-    _enabled = true;
+    _mode = RestoreMode.ask;
     notifyListeners();
     await _prefs.remove(_key);
+    await _prefs.remove(_legacyKey);
   }
 }

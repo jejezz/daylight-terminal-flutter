@@ -25,6 +25,7 @@ import '../widgets/large_content_guard.dart';
 import '../widgets/local_folder_pane.dart';
 import '../widgets/pane_divider.dart';
 import '../widgets/remote_editor_pane.dart';
+import '../widgets/restore_dialog.dart';
 import '../widgets/serial_connect_panel.dart';
 import '../widgets/sftp_pane.dart';
 import '../widgets/status_bar.dart';
@@ -57,10 +58,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final l10n = AppLocalizations.of(context);
     final controller = context.watch<SessionsController>();
     final current = controller.current;
+    final restoring = controller.restoreProgress;
 
     // Ctrl+Shift+T/W/R/K — 셸 제어 문자와 겹치지 않게 Shift를 더했다 (app_shortcuts.dart).
     return CallbackShortcuts(
-      bindings: {
+      // 되살리는 중에는 단축키로 탭을 만들거나 닫지 않는다.
+      bindings: restoring != null ? const {} : {
         AppShortcut.newTab.activator: controller.add,
         AppShortcut.newLocalTab.activator: controller.addLocal,
         AppShortcut.closeTab.activator: () async {
@@ -86,6 +89,8 @@ class _HomeScreenState extends State<HomeScreen> {
               builder: (context, _) =>
                   _help.active ? Positioned.fill(child: HelpModeOverlay(controller: _help)) : const SizedBox.shrink(),
             ),
+            // 지난번 작업을 되살리는 동안에는 진행 상황을 보여 주고 조작을 막는다.
+            if (restoring != null) Positioned.fill(child: RestoreOverlay(progress: restoring, sessions: controller)),
           ],
         ),
       ),
@@ -250,20 +255,18 @@ class _SessionViewState extends State<_SessionView> {
   /// 자리를 바꿔도 편집기 칸의 상태(스크롤, 끌어놓기 표시)가 남도록 위젯을 옮긴다.
   final _editorKey = GlobalKey();
 
-  /// 한 번이라도 연결된 뒤에는 연결이 끊겨도(사용자가 끊었든 서버가 닫았든) 화면 배치를 그대로 두고 터미널 자리만
-  /// 다시 연결 폼으로 바꾼다 — 탐색기·편집기·LineSender의 내용이 그대로 남는다.
-  bool _shown = false;
-
   @override
   Widget build(BuildContext context) {
     final session = context.watch<TerminalSession>();
-    if (session.connected) _shown = true;
+    // 한 번이라도 연결되었거나 지난번 상태를 되살린 탭은 연결이 끊겨도(사용자가 끊었든 서버가 닫았든) 화면 배치를 그대로
+    // 두고 터미널 자리만 다시 연결 폼으로 바꾼다 — 탐색기·편집기·LineSender의 내용이 그대로 남는다.
+    final shown = session.showsLayout;
     // 처음 연결하기 전에는 접속 폼을 화면 전체에 보여 준다 (SSH: 서버 접속, 시리얼: 포트와 통신 설정).
-    if (!session.connected && !_shown) {
+    if (!shown) {
       if (widget.session is SshSessionProvider) return const ConnectPanel();
       if (widget.session is SerialSession) return const SerialConnectPanel();
     }
-    final reconnect = !session.connected && _shown && widget.session is! LocalShellSession;
+    final reconnect = !session.connected && widget.session is! LocalShellSession;
 
     final scheme = Theme.of(context).colorScheme;
     return Column(

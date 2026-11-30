@@ -336,12 +336,26 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                     ]),
                     _tab(context, [
                       _SectionHeader(l10n.settingsSectionStartup),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(l10n.restoreTabs),
-                        subtitle: Text(l10n.restoreTabsHelp),
-                        value: restore.enabled,
-                        onChanged: restore.setEnabled,
+                      // 지난번 작업 되살리기: 물어보기(기본) / 항상 / 되살리지 않기.
+                      Text(l10n.restoreTabs, style: Theme.of(context).textTheme.bodyLarge),
+                      const SizedBox(height: AppSpacing.sm),
+                      SegmentedButton<RestoreMode>(
+                        key: const ValueKey('restore-mode'),
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(value: RestoreMode.ask, label: Text(l10n.restoreModeAsk)),
+                          ButtonSegment(value: RestoreMode.always, label: Text(l10n.restoreModeAlways)),
+                          ButtonSegment(value: RestoreMode.never, label: Text(l10n.restoreModeNever)),
+                        ],
+                        selected: {restore.mode},
+                        onSelectionChanged: (s) => restore.setMode(s.first),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        l10n.restoreTabsHelp,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                       if (Elevation.supported) ...[
                         const SizedBox(height: AppSpacing.lg),
