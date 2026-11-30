@@ -19,7 +19,12 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 - portside-flutter에서 가져온 기능: LineSender(`lib/widgets/line_sender.dart`)와 기록(Recording,
   `lib/services/log_file_service.dart`, `toggleLogging`). SSH에 맞게 줄 끝 기본값은 CR, 로컬 에코는 없음.
   기록 파일은 원본 바이트 또는 이스케이프 제거 텍스트.
-- 비밀번호·키 암호는 저장하지 않는다. 호스트 키는 처음 본 것을 신뢰하고(TOFU) 이후 달라지면 거부한다.
+- 비밀번호·키 암호는 **사용자가 "비밀번호도 저장"을 체크했을 때만** 저장한다 (기본 꺼짐, 접속 정보 저장을 켰을 때만 고를 수 있음).
+  설정 파일에 평문으로 두지 않고 OS 보관소에 둔다 (`services/secret_store.dart`): Windows는 DPAPI(현재 사용자, 앱 엔트로피)로 암호화해 `ssh_secrets`에,
+  macOS는 키체인(`security -i`에 표준 입력으로, 서비스 `daylight-terminal.ssh`), Linux는 `secret-tool`(없으면 체크박스가 꺼지고 이유를 보여 준다).
+  연결에 **성공했을 때만** 저장하고, 체크를 끄고 연결하면 지운다. 저장한 접속 id 목록은 `ssh_saved_secrets`. 접속을 지우면 비밀도 지운다.
+  macOS 키체인·Linux secret-tool 경로는 이 PC(Windows)에서 실제로 돌려 보지 못했다. 테스트는 `flutter_test_config.dart`가 메모리 보관소로 바꾼다.
+- 호스트 키는 처음 본 것을 신뢰하고(TOFU) 이후 달라지면 거부한다.
 
 ## 테스트
 
@@ -64,7 +69,8 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 ## 주소록과 터미널 글꼴
 
 - 주소록(`address_book_dialog.dart`, Ctrl+Shift+O / ⌘O): 이름·그룹·메모를 붙여 저장하고, 검색·편집·삭제·연결.
-  연결할 때마다 비밀번호를 묻는다 (저장하지 않는다). 지금 탭이 비어 있으면 그 탭에, 아니면 새 탭에 연결한다.
+  비밀번호를 저장해 둔 접속은 묻지 않고 바로 연결하고, 목록에 방패 아이콘(누르면 저장한 비밀번호를 지운다)이 보인다. 나머지는 연결할 때마다 묻고,
+  묻는 창에도 "비밀번호도 저장" 체크박스가 있다. 지금 탭이 비어 있으면 그 탭에, 아니면 새 탭에 연결한다.
 - 터미널 글꼴(`terminal_prefs.dart`, 설정 창 `settings_dialog.dart`의 "터미널 글꼴" 섹션): 기본은 내장 Agave Nerd Font Mono(OFL 1.1,
   `assets/licenses/agave-nerd-font.txt`). 목록에서 고르거나 설치된 글꼴 이름을 직접 적을 수 있고, 어느 쪽이든
   fallback 맨 앞에 내장 글꼴이 있어 아이콘 글리프는 항상 나온다. 설정 키: `terminal_font_family`, `terminal_font_size`, `terminal_scrollback`(스크롤백 줄 수, 기본 10000 — xterm2는 생성 때만 정해서 새로 여는 탭부터 적용).
@@ -94,7 +100,7 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 ## 설정 창과 탐색기 자동 새로 고침
 
 - 툴바의 설정(톱니) 버튼 = `settings_dialog.dart`. 항목이 많아서 **탭 4개**로 나눈다(`DefaultTabController`, 고정 높이 안에서 탭마다 따로 스크롤; 안 보이는 탭의 위젯은 만들어지지 않으니 테스트는 탭을 눌러 옮긴다):
-  "외형"(모드·팔레트·언어·화면 글자 크기) / "터미널"(글꼴·크기·스크롤백·색상) / "탐색기·전송"(새로 고침 옵션, 줄 전송기) / "시작·권한"(탭 복원, 관리자 권한). "기본값으로"는 모든 탭을 되돌린다.
+  "외형"(모드·팔레트·언어·화면 글자 크기) / "터미널"(글꼴·크기·스크롤백·색상) / "탐색기·전송"(새로 고침 옵션, 라인 전송기) / "시작·권한"(탭 복원, 관리자 권한). "기본값으로"는 모든 탭을 되돌린다.
 - 보이는 탭의 목록만 5초마다 조용히(로딩 표시·오류 없이, 바뀐 것이 있을 때만 갱신) 다시 읽는다. 탭이 활성화되면 바로 한 번 읽고,
   비활성화되면 멈추고, 사용자가 새로 고치면 5초가 다시 시작된다 (`TerminalSession.setActive` / `restartAutoRefreshTimer`).
 - 설정(`refresh_prefs.dart`): `auto_refresh_local`(기본 켜짐), `auto_refresh_ssh`(기본 꺼짐 — 네트워크 오류가 잦아서).
@@ -146,7 +152,7 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 
 ## LineSender를 편집기처럼 (불러오기/저장)
 
-- **제목 줄은 없다.** 편집 중인 파일 이름과 변경 여부는 입력 칸 안 맨 위(높이 36의 이름 줄)에 **둥근 윤곽선 칩**(새 연결 화면의 셸
+- **별도의 제목 줄은 없다** (칸 제목 `라인 전송기`는 아래 이름 줄 맨 앞, 파일 칩 앞에 있다). 편집 중인 파일 이름과 변경 여부는 입력 칸 안 맨 위(높이 36의 이름 줄)에 **둥근 윤곽선 칩**(새 연결 화면의 셸
   버튼과 같은 모양, 높이 28)으로 고정되어 있다. 본문과 구별되도록 본문(`onSurface`)과 다른 강조색(`primary`)을 쓰고, 저장하지 않은 변경이
   있으면 칩의 글자·아이콘·윤곽선이 모두 경고색으로 바뀐다. 글이 스크롤돼도 그대로 있고, 눌러도 입력 칸에 포커스가 간다(파일이 없으면
   `제목 없음`). 배경과 모서리는 바깥 `Container`가 맡고 안쪽 TextField는 채움·테두리를 끈다(테마 기본이 `filled`라서). 버튼은 모두
@@ -268,8 +274,37 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 - 아직: 설정 창 "편집기" 섹션(더블클릭 동작, `.bak` 백업), 좁은 화면에서 아래로 옮기기, 읽기 전용 파일의 sudo 안내, 그 밖의 언어 강조. 실제 SFTP 서버로 확인하지 못했다
   (`SftpRemoteFs`는 e2e 테스트 없음).
 
+- **LineSender와 편집기 자리 바꾸기**: 편집기 칸 위쪽의 ⇆ 버튼(`RemoteEditorPane.onSwap`) 또는 설정 창 "탐색기·전송" 탭의 "편집기를 터미널 아래에"
+  (`SenderPrefs.swapped`, 키 `sender_editor_swapped`, 기본 꺼짐, 모든 탭에 같이 적용). 켜면 편집기가 터미널 아래(높이 `_editorHeight`, 최소 200),
+  LineSender가 오른쪽(폭 `_senderWidth`, 최소 300)에 있다. 접으면 터미널 아래에 가로 손잡이(`RemoteEditorHandle(horizontal: true)`)가 남는다.
+  접힌 손잡이(세로·가로 모두)에도 ⇆ 버튼이 있어서 접힌 채로 자리를 바꿀 수 있다(접힌 상태는 그대로).
+  자리를 바꿀 수 있어서 두 칸은 **제목과 고정 색**으로 구별한다 (`widgets/pane_title.dart`의 `PaneTitle`/`PaneColors`, 팔레트와 상관없이 고정):
+  라인 전송기 = 청록(이름 줄 맨 앞의 `라인 전송기` 제목, 아이콘 listBullets — 전송 버튼과 같은 paperPlaneTilt는 테스트가 아이콘으로 버튼을 찾아서 쓰지 않는다; 입력 상자 윤곽선),
+  편집기 = 보라(파일 탭 줄 맨 앞의 `편집기` 제목, 탭 줄 위쪽 2px 띠, 접힌 손잡이의 띠와 아이콘).
+  두 칸 모두 `GlobalKey`로 옮겨서 자리를 바꿔도 LineSender 글·편집 중인 파일이 그대로다. 크기는 배치마다 따로 기억한다(탭이 살아 있는 동안만). 편집기가 없는 탭은 바꾸지 않는다.
+  `SenderPrefs`가 트리에 없으면(테스트) ⇆ 버튼이 없고 보통 배치다 (`test/sender_editor_swap_test.dart`).
+
+- **탐색기 접기/펼치기**: 탐색기 헤더 맨 오른쪽의 ◂ 버튼(`PaneHeader.onHide`, SFTP·로컬 폴더 뷰 공통)으로 접으면 왼쪽에 폭 36의 손잡이(`ExplorerHandle`, `home_screen.dart`)만 남고
+  그 자리는 터미널(과 아래·오른쪽 칸)이 쓴다. 손잡이의 폴더 버튼으로 다시 펼친다. 상태는 탭마다(`TerminalSession.explorerVisible`)이고 저장하지 않는다.
+  접으면 탐색기 위젯이 트리에서 빠지므로 행 선택은 사라지지만 폴더 위치는 세션에 남는다 (`test/explorer_collapse_test.dart`).
+
 - **구분선 끌기**(`widgets/pane_divider.dart`, `PaneDivider`; 탐색기·편집기·LineSender 칸 공통)는 이벤트마다 움직인 양을 더하지 않고 **누른 자리에서의 누적 거리**로 크기를 정한다 (`onDragStart`에서 크기를 기억).
   화면이 다시 그려지기 전에 이벤트가 여러 번 오거나 최소·최대 크기에 걸렸다 풀릴 때 구분선이 마우스를 못 따라가던 문제를 없앤다 (`test/pane_divider_test.dart`).
+
+## 터미널 위·아래 줄
+
+- 터미널 위 줄(`TerminalHeader`, `widgets/terminal_bars.dart`): 칸 제목 `터미널`과 연결 끊기 / 셸 종료(`TerminalDisconnectButton`, 연결되어 있을 때만). 시리얼 탭은 자기 도구 줄(`_SerialBar`) 끝에 같은 버튼이 있다. 앱 제목 줄에는 더 이상 없다.
+- 터미널 아래 줄(`TerminalFooter`): 기록 중 파일 이름, 이스케이프 제거 스위치, 버퍼 복사·저장, 기록 시작/중지, 기록 파일 위치 열기. 상태 표시줄(`StatusBar`)에는 연결 상태와 관리자 모드만 남았다.
+
+## 연결을 끊어도 탭 내용 유지
+
+- 한 번 연결된 탭은 연결이 끊겨도(사용자가 끊었든, 서버가 닫았든, 시리얼 장치가 뽑혔든) 화면 배치를 그대로 두고 **터미널 자리만** 다시 연결 폼으로 바뀐다
+  (SSH: `ConnectPanel(inline: true)`, 제목 "다시 연결", 오류는 폼 안에; 시리얼: `SerialConnectPanel`). 탐색기·편집기·LineSender는 남는다. 로컬 셸은 예전처럼 "다시 시작" 줄.
+  처음 연결하기 전에만 접속 폼이 화면 전체다. (예전의 "연결이 끊겼습니다" 대화상자는 없앴다.)
+- LineSender의 글·파일 정보는 위젯이 아니라 세션이 들고 있다 (`TerminalSession.senderScript`, `state/sender_script.dart`). 위젯이 다시 만들어져도 남는다.
+- 끊을 때는 묻지 않는다(내용이 남으니까). 대신 **닫을 때** 10만 자 이상의 저장하지 않은 내용이 있으면 "저장하지 않고 닫기 / 돌아가서 저장"을 묻는다
+  (`widgets/large_content_guard.dart`): 탭을 닫을 때는 LineSender만(편집기 파일은 원래대로 하나씩 묻는다), 앱을 끝낼 때(`didRequestAppExit`)는 모든 탭의
+  LineSender와 편집기 파일. 돌아가면 그 탭을 고르고 종료를 취소한다.
 
 ## 알려진 한계
 

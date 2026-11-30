@@ -13,6 +13,7 @@ import '../services/log_file_service.dart';
 import '../services/shell_commands.dart';
 import '../services/shell_integration.dart';
 import 'remote_editor_controller.dart';
+import 'sender_script.dart';
 
 enum SessionStatus { idle, connecting, connected, error }
 
@@ -38,6 +39,9 @@ abstract class TerminalSession extends ChangeNotifier {
   }
 
   final Terminal terminal;
+
+  /// LineSender의 글과 파일. 연결이 끊겨도 남는다.
+  final SenderScript senderScript = SenderScript();
 
   /// 오른쪽에 도킹되는 편집기 (SSH 탭은 서버 파일을 SFTP로, 로컬 셸·시리얼 탭은 이 PC의 파일을 편집한다). 편집기가 없는 탭은 null.
   RemoteEditorController? get editor => null;
@@ -367,6 +371,16 @@ abstract class TerminalSession extends ChangeNotifier {
   /// 보이는 탭만 받아야 한다 (안 그러면 뒤쪽 탭도 같이 받는다).
   bool get isActive => _active;
 
+  /// 왼쪽 탐색기 칸이 펼쳐져 있는가 (접으면 가는 손잡이만 남는다). 탭마다 따로이고 저장하지 않는다.
+  bool get explorerVisible => _explorerVisible;
+  bool _explorerVisible = true;
+
+  void setExplorerVisible(bool value) {
+    if (value == _explorerVisible) return;
+    _explorerVisible = value;
+    notifyListeners();
+  }
+
   /// 이 탭이 지금 보이는 탭인지 알린다. 활성화되면 바로 한 번 새로 고치고 [autoRefreshInterval]마다 되풀이하며,
   /// 비활성화되면 멈춘다.
   void setActive(bool value) {
@@ -420,6 +434,7 @@ abstract class TerminalSession extends ChangeNotifier {
     _autoRefreshTimer?.cancel();
     unawaited(stopLogging());
     terminal.dispose();
+    senderScript.dispose();
     super.dispose();
   }
 }

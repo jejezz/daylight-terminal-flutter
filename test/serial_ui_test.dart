@@ -174,4 +174,72 @@ void main() {
     expect(find.text('새 SSH 연결'), findsOneWidget); // 탭 이름
     expect(find.text('새 연결'), findsOneWidget); // 처음 탭
   });
+
+  testWidgets('disconnecting keeps the layout and the sender text; only the terminal area becomes the connect form', (
+    tester,
+  ) async {
+    final sessions = await pumpApp(tester);
+    final session = sessions.addSerial();
+    session.connect(const SerialSettings(portName: 'COM3'));
+    await settle(tester);
+    await tester.enterText(find.descendant(of: find.byType(LineSender), matching: find.byType(TextField)), 'AT\nATI');
+    await tester.pump();
+
+    // 연결 끊기 버튼은 터미널 위(시리얼 도구 줄)에 있다.
+    await tester.tap(find.byTooltip('연결 끊기'));
+    await settle(tester);
+    expect(session.connected, isFalse);
+    expect(find.byType(SerialConnectPanel), findsOneWidget); // 터미널 자리에
+    expect(find.byType(TerminalPane), findsNothing);
+    expect(find.byType(LineSender), findsOneWidget); // 그대로 남는다
+    expect(find.byType(LocalFolderPane), findsOneWidget);
+    expect(session.senderScript.controller.text, 'AT\nATI');
+    expect(find.text('AT\nATI'), findsOneWidget);
+
+    // 장치가 뽑혀도 같다.
+    session.connect(const SerialSettings(portName: 'COM3'));
+    await settle(tester);
+    expect(find.byType(TerminalPane), findsOneWidget);
+    await serial.endStream();
+    await settle(tester);
+    expect(find.byType(SerialConnectPanel), findsOneWidget);
+    expect(find.byType(LineSender), findsOneWidget);
+    expect(session.senderScript.controller.text, 'AT\nATI');
+  });
+
+  testWidgets('closing a tab with more than 100K unsaved sender characters asks first', (tester) async {
+    final sessions = await pumpApp(tester);
+    final session = sessions.addSerial();
+    session.connect(const SerialSettings(portName: 'COM3'));
+    await settle(tester);
+    session.senderScript.controller.text = 'x' * 100000;
+    await tester.pump();
+
+    await tester.tap(find.byTooltip(RegExp('^탭 닫기')).last);
+    await settle(tester);
+    expect(find.text('저장하지 않은 큰 내용이 있습니다'), findsOneWidget);
+    expect(find.textContaining('100K'), findsOneWidget);
+    await tester.tap(find.text('돌아가서 저장'));
+    await settle(tester);
+    expect(sessions.sessions, contains(session));
+
+    await tester.tap(find.byTooltip(RegExp('^탭 닫기')).last);
+    await settle(tester);
+    await tester.tap(find.text('저장하지 않고 닫기'));
+    await settle(tester);
+    expect(sessions.sessions, isNot(contains(session)));
+  });
+
+  testWidgets('a small unsaved script closes without asking', (tester) async {
+    final sessions = await pumpApp(tester);
+    final session = sessions.addSerial();
+    session.connect(const SerialSettings(portName: 'COM3'));
+    await settle(tester);
+    session.senderScript.controller.text = 'short';
+    await tester.pump();
+    await tester.tap(find.byTooltip(RegExp('^탭 닫기')).last);
+    await settle(tester);
+    expect(find.text('저장하지 않은 큰 내용이 있습니다'), findsNothing);
+    expect(sessions.sessions, isNot(contains(session)));
+  });
 }

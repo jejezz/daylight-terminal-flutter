@@ -20,6 +20,7 @@ abstract final class PhosphorIconsDuotone {
   static const arrowsLeftRight = IconData(0xe0a1, fontFamily: _family, matchTextDirection: true);
   static const bookOpen = IconData(0xe0e7, fontFamily: _family, matchTextDirection: true);
   static const caretDown = IconData(0xe137, fontFamily: _family, matchTextDirection: true);
+  static const caretLeft = IconData(0xe139, fontFamily: _family, matchTextDirection: true);
   static const caretRight = IconData(0xe13b, fontFamily: _family, matchTextDirection: true);
   static const circleHalf = IconData(0xe18d, fontFamily: _family, matchTextDirection: true);
   static const copy = IconData(0xe1cb, fontFamily: _family, matchTextDirection: true);
@@ -40,6 +41,7 @@ abstract final class PhosphorIconsDuotone {
   static const info = IconData(0xe2cf, fontFamily: _family, matchTextDirection: true);
   static const keyReturn = IconData(0xe783, fontFamily: _family, matchTextDirection: true);
   static const linkBreak = IconData(0xe2e5, fontFamily: _family, matchTextDirection: true);
+  static const listBullets = IconData(0xe2f3, fontFamily: _family, matchTextDirection: true);
   static const magnifyingGlass = IconData(0xe30d, fontFamily: _family, matchTextDirection: true);
   static const moon = IconData(0xe331, fontFamily: _family, matchTextDirection: true);
   static const notePencil = IconData(0xe34d, fontFamily: _family, matchTextDirection: true);
@@ -73,6 +75,7 @@ const _secondary = <int, IconData>{
   0xe0a1: IconData(0xe0a0, fontFamily: _family, matchTextDirection: true), // arrowsLeftRight
   0xe0e7: IconData(0xe0e6, fontFamily: _family, matchTextDirection: true), // bookOpen
   0xe137: IconData(0xe136, fontFamily: _family, matchTextDirection: true), // caretDown
+  0xe139: IconData(0xe138, fontFamily: _family, matchTextDirection: true), // caretLeft
   0xe13b: IconData(0xe13a, fontFamily: _family, matchTextDirection: true), // caretRight
   0xe18d: IconData(0xe18c, fontFamily: _family, matchTextDirection: true), // circleHalf
   0xe1cb: IconData(0xe1ca, fontFamily: _family, matchTextDirection: true), // copy
@@ -93,6 +96,7 @@ const _secondary = <int, IconData>{
   0xe2cf: IconData(0xe2ce, fontFamily: _family, matchTextDirection: true), // info
   0xe783: IconData(0xe782, fontFamily: _family, matchTextDirection: true), // keyReturn
   0xe2e5: IconData(0xe2e4, fontFamily: _family, matchTextDirection: true), // linkBreak
+  0xe2f3: IconData(0xe2f2, fontFamily: _family, matchTextDirection: true), // listBullets
   0xe30d: IconData(0xe30c, fontFamily: _family, matchTextDirection: true), // magnifyingGlass
   0xe331: IconData(0xe330, fontFamily: _family, matchTextDirection: true), // moon
   0xe34d: IconData(0xe34c, fontFamily: _family, matchTextDirection: true), // notePencil

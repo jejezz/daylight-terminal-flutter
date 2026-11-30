@@ -260,8 +260,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectKeyPassphrase => 'Key passphrase (if any)';
 
   @override
-  String get connectSaveProfile =>
-      'Save this connection (the password is never saved)';
+  String get connectSaveProfile => 'Save this connection';
+
+  @override
+  String get connectSavePassword =>
+      'Also save the password (encrypted in this computer\'s secure storage)';
+
+  @override
+  String get connectSavePasswordUnavailable =>
+      'Passwords cannot be saved on this computer (no secure storage)';
+
+  @override
+  String get connectSavePasswordFailed => 'Could not save the password';
+
+  @override
+  String get addressBookPasswordSaved => 'Password saved — click to forget it';
+
+  @override
+  String get addressBookPasswordForgotten => 'The saved password was removed';
+
+  @override
+  String get connectReconnectTitle => 'Reconnect';
+
+  @override
+  String get closeLargeTitle => 'Large unsaved content';
+
+  @override
+  String closeLargeBody(String items) {
+    return '$items\n\nThis is more than 100,000 characters. It is a good idea to save it to a file before closing.';
+  }
+
+  @override
+  String closeLargeSender(String name, String size) {
+    return 'Line sender: $name ($size)';
+  }
+
+  @override
+  String closeLargeEditor(String name, String size) {
+    return 'Editor: $name ($size)';
+  }
+
+  @override
+  String get closeLargeCloseAnyway => 'Close without saving';
+
+  @override
+  String get closeLargeGoSave => 'Go back and save';
 
   @override
   String get connectDeleteProfile => 'Delete saved connection';
@@ -370,6 +413,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get localDropActive => 'Drop to copy into this folder';
+
+  @override
+  String get terminalPaneTitle => 'Terminal';
 
   @override
   String get terminalDropPath => 'Drop to type the path';
@@ -614,7 +660,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get connectPromptHint => 'The password is not saved';
+  String get connectPromptHint =>
+      'Saved only if you tick \"Also save the password\"';
 
   @override
   String get settingsTooltip => 'Settings';
@@ -680,6 +727,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get senderEnterSendsHelp =>
       'On: Enter sends, Shift+Enter starts a new line. Off: Enter starts a new line, Ctrl+Enter sends.';
+
+  @override
+  String get senderSwapEditor => 'Editor below the terminal';
+
+  @override
+  String get senderSwapEditorHelp =>
+      'On: the editor sits below the terminal and the line sender on the right. You can also swap them with the ⇆ button above the editor.';
 
   @override
   String get settingsSectionStartup => 'Startup';
@@ -1173,6 +1227,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editorHide => 'Hide editor';
+
+  @override
+  String get explorerHide => 'Hide explorer';
+
+  @override
+  String get explorerShow => 'Show explorer';
+
+  @override
+  String get paneEditorTitle => 'Editor';
+
+  @override
+  String get paneSenderTitle => 'Line sender';
+
+  @override
+  String get editorSwapWithSender => 'Swap editor and line sender';
 
   @override
   String get editorModified => 'modified';

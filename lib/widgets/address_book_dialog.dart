@@ -108,12 +108,27 @@ class _AddressBookDialogState extends State<_AddressBookDialog> {
     _reload();
   }
 
-  Future<void> _connect(SshProfile profile) async {
-    final credentials = await showDialog<_Credentials>(
-      context: context,
-      builder: (_) => _PromptDialog(profile: profile),
+  Future<void> _forgetSecret(SshProfile profile) async {
+    await _store.deleteSecret(profile.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(AppLocalizations.of(context).addressBookPasswordForgotten)),
     );
+    _reload();
+  }
+
+  Future<void> _connect(SshProfile profile) async {
+    // 비밀번호를 저장해 둔 접속은 묻지 않고 바로 연결한다. 읽지 못하면(보관소 오류) 묻는다.
+    final saved = await _store.secretFor(profile.id);
+    if (!mounted) return;
+    final _Credentials? credentials = saved != null
+        ? _Credentials(password: saved.password, passphrase: saved.passphrase, save: true, fromStore: true)
+        : await showDialog<_Credentials>(
+            context: context,
+            builder: (_) => _PromptDialog(profile: profile, canSave: _store.canSaveSecrets),
+          );
     if (credentials == null || !mounted) return;
+    final store = _store;
     final controller = context.read<SessionsController>();
     // 지금 탭이 비어 있는 SSH 탭이면 거기에, 아니면 새 SSH 탭에 연결한다.
     var session = controller.current;
@@ -123,7 +138,17 @@ class _AddressBookDialogState extends State<_AddressBookDialog> {
     }
     final ssh = session as SshSessionProvider;
     Navigator.pop(context);
-    unawaited(ssh.connect(profile, password: credentials.password, keyPassphrase: credentials.passphrase));
+    unawaited(
+      ssh.connect(profile, password: credentials.password, keyPassphrase: credentials.passphrase).then((_) async {
+        // 연결에 성공했을 때만 저장한다 (틀린 비밀번호를 저장하지 않게).
+        if (ssh.connected && credentials.save && !credentials.fromStore) {
+          await store.saveSecret(
+            profile.id,
+            SshSecret(password: credentials.password, passphrase: credentials.passphrase),
+          );
+        }
+      }),
+    );
   }
 
   @override
@@ -201,6 +226,12 @@ class _AddressBookDialogState extends State<_AddressBookDialog> {
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    if (_store.hasSecret(p.id))
+                                      IconButton(
+                                        tooltip: l10n.addressBookPasswordSaved,
+                                        icon: const PhosphorIcon(PhosphorIconsDuotone.shieldCheck),
+                                        onPressed: () => _forgetSecret(p),
+                                      ),
                                     IconButton(
                                       tooltip: l10n.addressBookConnect,
                                       icon: const PhosphorIcon(PhosphorIconsDuotone.play),
@@ -241,16 +272,23 @@ class _AddressBookDialogState extends State<_AddressBookDialog> {
 }
 
 class _Credentials {
-  const _Credentials({this.password, this.passphrase});
+  const _Credentials({this.password, this.passphrase, this.save = false, this.fromStore = false});
   final String? password;
   final String? passphrase;
+
+  /// 연결에 성공하면 저장한다.
+  final bool save;
+
+  /// 이미 저장되어 있던 값이다 (다시 저장하지 않는다).
+  final bool fromStore;
 }
 
-/// 연결할 때마다 비밀번호(와 키 암호)를 묻는다. 저장하지 않는다.
+/// 비밀번호(와 키 암호)를 묻는다. "비밀번호도 저장"을 고르면 연결에 성공한 뒤 저장한다.
 class _PromptDialog extends StatefulWidget {
-  const _PromptDialog({required this.profile});
+  const _PromptDialog({required this.profile, required this.canSave});
 
   final SshProfile profile;
+  final bool canSave;
 
   @override
   State<_PromptDialog> createState() => _PromptDialogState();
@@ -261,6 +299,7 @@ class _PromptDialogState extends State<_PromptDialog> {
   final _passphrase = TextEditingController();
   final _passwordFocus = FocusNode();
   final _passphraseFocus = FocusNode();
+  bool _save = false;
 
   @override
   void dispose() {
@@ -276,6 +315,7 @@ class _PromptDialogState extends State<_PromptDialog> {
     _Credentials(
       password: _password.text.isEmpty ? null : _password.text,
       passphrase: _passphrase.text.isEmpty ? null : _passphrase.text,
+      save: _save && widget.canSave,
     ),
   );
 
@@ -317,6 +357,19 @@ class _PromptDialogState extends State<_PromptDialog> {
                 ),
               ),
             ],
+            const SizedBox(height: AppSpacing.sm),
+            CheckboxListTile(
+              key: const ValueKey('prompt-save-password'),
+              value: _save && widget.canSave,
+              onChanged: widget.canSave ? (v) => setState(() => _save = v ?? false) : null,
+              title: Text(
+                widget.canSave ? l10n.connectSavePassword : l10n.connectSavePasswordUnavailable,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
           ],
         ),
       ),

@@ -15,9 +15,11 @@ import '../l10n/app_localizations.dart';
 import '../models/line_ending.dart';
 import '../services/sender_file.dart';
 import '../settings/sender_prefs.dart';
+import '../state/sender_script.dart';
 import '../state/terminal_session.dart';
 import '../theme/app_theme.dart';
 import 'file_pane_parts.dart' show PaneDragData;
+import 'pane_title.dart';
 import 'pass_through_cursor.dart';
 
 /// 여러 줄을 미리 써두고 한 줄씩 순서대로 전송하는 스크립트 러너.
@@ -36,20 +38,20 @@ class LineSender extends StatefulWidget {
 }
 
 class LineSenderState extends State<LineSender> {
-  final _controller = TextEditingController();
+  /// 글과 파일 정보는 탭(세션)이 들고 있다 — 연결이 끊기거나 화면이 다시 만들어져도 남도록.
+  late final SenderScript _doc;
+  TextEditingController get _controller => _doc.controller;
   final _focusNode = FocusNode();
   final _scroll = ScrollController();
 
-  /// 편집 중인 파일. 아직 저장한 적 없는 새 스크립트면 null.
-  String? _path;
-
-  /// 파일에 저장된(또는 방금 불러온) 내용과 그 파일의 줄바꿈.
-  String _savedText = '';
-  String _eol = '\n';
+  String? get _path => _doc.path;
+  set _path(String? v) => _doc.path = v;
+  set _savedText(String v) => _doc.savedText = v;
+  String get _eol => _doc.eol;
+  set _eol(String v) => _doc.eol = v;
+  bool get _remoteCopy => _doc.remoteCopy;
+  set _remoteCopy(bool v) => _doc.remoteCopy = v;
   bool _modified = false;
-
-  /// 서버 파일을 끌어와서 연 경우 — 열린 것은 임시 사본이라 저장해도 서버에 반영되지 않는다.
-  bool _remoteCopy = false;
 
   /// 내용이 칸보다 길어서 스크롤바가 생겼는가.
   bool _scrollable = false;
@@ -64,12 +66,14 @@ class LineSenderState extends State<LineSender> {
   @override
   void initState() {
     super.initState();
+    _doc = context.read<TerminalSession>().senderScript;
+    _modified = _doc.modified;
     _controller.addListener(_updateModified);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller.removeListener(_updateModified);
     _focusNode.dispose();
     _scroll.dispose();
     super.dispose();
@@ -77,13 +81,9 @@ class LineSenderState extends State<LineSender> {
 
   // ───────────────────────── 파일: 열기 / 저장 ─────────────────────────
 
-  /// 끝에 붙은 빈 줄은 무시하고 비교한다 — 마지막 줄을 보내면 자동으로 새 줄이 붙는데, 그것만으로 "변경됨"이
-  /// 되면 스크립트를 끝까지 실행할 때마다 저장하라는 표시가 뜨기 때문이다.
-  static String _trimEnd(String s) => s.replaceFirst(RegExp(r'\n+$'), '');
-
   void _updateModified() {
     _checkScrollable();
-    final modified = _path != null ? _trimEnd(_controller.text) != _trimEnd(_savedText) : _controller.text.isNotEmpty;
+    final modified = _doc.modified;
     if (modified != _modified) setState(() => _modified = modified);
   }
 
@@ -439,6 +439,14 @@ class LineSenderState extends State<LineSender> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           child: Row(
             children: [
+              // 편집기와 자리를 바꿀 수 있어서 어느 칸인지 제목과 색으로 알려 준다.
+              PaneTitle(
+                key: const ValueKey('line-sender-title'),
+                icon: PhosphorIconsDuotone.listBullets,
+                label: l10n.paneSenderTitle,
+                color: PaneColors.sender(scheme),
+              ),
+              const SizedBox(width: AppSpacing.sm),
               Flexible(child: _path == null ? chip : Tooltip(message: _path!, child: chip)),
               if (_remoteCopy) ...[
                 const SizedBox(width: AppSpacing.sm),
@@ -595,6 +603,7 @@ class LineSenderState extends State<LineSender> {
                   decoration: BoxDecoration(
                     color: scheme.surfaceContainerLowest,
                     borderRadius: BorderRadius.circular(AppRadius.button),
+                    border: Border.all(color: PaneColors.sender(scheme).withValues(alpha: 0.45)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
