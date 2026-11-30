@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/ssh_profile.dart';
+import '../services/profile_store.dart';
 import '../state/sessions_controller.dart';
 import '../state/ssh_session_provider.dart';
 import '../theme/app_theme.dart';
@@ -12,9 +13,13 @@ import 'address_book_dialog.dart';
 import 'caps_lock_warning.dart';
 
 /// 연결되지 않은 탭에 보이는 접속 폼. 저장된 접속을 고르거나 새로 입력한다.
-/// 비밀번호와 키 암호는 저장하지 않는다.
+/// 비밀번호와 키 암호는 "비밀번호도 저장"을 골랐을 때만 OS 보안 저장소에 저장한다 (`ProfileStore.saveSecret`).
+///
+/// [inline]이면 연결이 끊긴 탭의 터미널 자리에 들어가는 "다시 연결" 폼이다 (탐색기·편집기·LineSender는 그대로 남는다).
 class ConnectPanel extends StatefulWidget {
-  const ConnectPanel({super.key});
+  const ConnectPanel({super.key, this.inline = false});
+
+  final bool inline;
 
   @override
   State<ConnectPanel> createState() => _ConnectPanelState();
@@ -33,6 +38,9 @@ class _ConnectPanelState extends State<ConnectPanel> {
   final _passwordFocus = FocusNode();
   final _passphraseFocus = FocusNode();
   bool _save = true;
+
+  /// 비밀번호(와 키 암호)도 저장한다. 저장해 둔 접속을 불러오면 켜진다.
+  bool _savePassword = false;
   String? _profileId;
 
   /// 불러온 주소록 항목. 이름·그룹·메모를 접속 때 잃지 않게 들고 있는다.
@@ -66,6 +74,23 @@ class _ConnectPanelState extends State<ConnectPanel> {
     _port.text = '${p.port}';
     _user.text = p.username;
     _keyPath.text = p.keyPath ?? '';
+    _password.clear();
+    _passphrase.clear();
+    _savePassword = false;
+    _loadSecret(p.id);
+  }
+
+  /// 저장해 둔 비밀번호가 있으면 입력 칸에 채우고 "비밀번호도 저장"을 켠다.
+  Future<void> _loadSecret(String id) async {
+    final store = context.read<SshSessionProvider>().store;
+    if (!store.hasSecret(id)) return;
+    final secret = await store.secretFor(id);
+    if (!mounted || secret == null || _profileId != id) return;
+    setState(() {
+      _password.text = secret.password ?? '';
+      _passphrase.text = secret.passphrase ?? '';
+      _savePassword = true;
+    });
   }
 
   Future<void> _pickKey() async {
@@ -110,11 +135,22 @@ class _ConnectPanelState extends State<ConnectPanel> {
             clearKey: fields.keyPath == null,
           );
     if (_save) await session.store.saveProfile(profile);
-    await session.connect(
-      profile,
-      password: _password.text.isEmpty ? null : _password.text,
-      keyPassphrase: _passphrase.text.isEmpty ? null : _passphrase.text,
-    );
+    final password = _password.text.isEmpty ? null : _password.text;
+    final passphrase = _passphrase.text.isEmpty ? null : _passphrase.text;
+    final savePassword = _save && _savePassword && session.store.canSaveSecrets;
+    await session.connect(profile, password: password, keyPassphrase: passphrase);
+    // 비밀번호는 연결에 성공했을 때만 저장한다 (틀린 비밀번호를 저장하지 않게). 끄고 연결하면 저장해 둔 것을 지운다.
+    if (session.connected && _save) {
+      if (savePassword) {
+        final ok = await session.store.saveSecret(profile.id, SshSecret(password: password, passphrase: passphrase));
+        if (!ok && mounted) {
+          final l10n = AppLocalizations.of(context);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.connectSavePasswordFailed)));
+        }
+      } else if (session.store.hasSecret(profile.id)) {
+        await session.store.deleteSecret(profile.id);
+      }
+    }
     // 연결에 성공하면 입력창에 비밀번호가 남지 않게 한다 (실패하면 다시 시도할 수 있게 둔다).
     if (session.connected) {
       _password.clear();
@@ -149,7 +185,12 @@ class _ConnectPanelState extends State<ConnectPanel> {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text(l10n.connectTitle, style: Theme.of(context).textTheme.titleLarge)),
+                  Expanded(
+                    child: Text(
+                      widget.inline ? l10n.connectReconnectTitle : l10n.connectTitle,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
                   OutlinedButton.icon(
                     onPressed: () => showAddressBook(context),
                     icon: const PhosphorIcon(PhosphorIconsDuotone.bookOpen, size: 18),
@@ -184,9 +225,10 @@ class _ConnectPanelState extends State<ConnectPanel> {
                           if (id == null) {
                             _profileId = null;
                             _base = null;
-                            for (final c in [_host, _user, _keyPath]) {
+                            for (final c in [_host, _user, _keyPath, _password, _passphrase]) {
                               c.clear();
                             }
+                            _savePassword = false;
                             _port.text = '22';
                           } else {
                             _fill(_profiles.firstWhere((p) => p.id == id));
@@ -281,6 +323,24 @@ class _ConnectPanelState extends State<ConnectPanel> {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
               ),
+              // 접속 정보를 저장할 때만 비밀번호도 저장할 수 있다. 기본은 꺼짐.
+              Padding(
+                padding: const EdgeInsets.only(left: AppSpacing.xl),
+                child: CheckboxListTile(
+                  key: const ValueKey('connect-save-password'),
+                  value: _save && _savePassword && session.store.canSaveSecrets,
+                  onChanged: _save && session.store.canSaveSecrets
+                      ? (v) => setState(() => _savePassword = v ?? false)
+                      : null,
+                  title: Text(
+                    session.store.canSaveSecrets ? l10n.connectSavePassword : l10n.connectSavePasswordUnavailable,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                ),
+              ),
               const SizedBox(height: AppSpacing.md),
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(_buttonHeight)),
@@ -297,7 +357,7 @@ class _ConnectPanelState extends State<ConnectPanel> {
                     : Text(session.status == SessionStatus.error ? l10n.connectReconnect : l10n.connectAction),
               ),
               // 처음 여는 탭에서만 시리얼·로컬 셸도 함께 보인다 (메뉴에서 SSH를 고른 탭은 SSH 폼만).
-              if (session.showAllOptions) ...[
+              if (session.showAllOptions && !widget.inline) ...[
                 // 서버 없이 시리얼 포트를 바로 연다. 이 빈 탭이 그 시리얼 탭으로 바뀐다.
                 const SizedBox(height: AppSpacing.xl),
                 Row(

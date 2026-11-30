@@ -36,6 +36,7 @@ import 'window/window_placement.dart';
 import 'theme/app_theme.dart';
 import 'update/update_scope.dart';
 import 'update/update_service.dart';
+import 'widgets/large_content_guard.dart';
 
 final bool _isDesktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
@@ -226,6 +227,18 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   // 기록 중인 파일을 먼저 flush/close 한다.
   @override
   Future<AppExitResponse> didRequestAppExit() async {
+    // 저장하지 않은 큰 내용(10만 자 이상의 LineSender·편집기 글)이 있으면 먼저 묻는다. "돌아가서 저장"이면 그 탭으로 간다.
+    final context = _navigatorKey.currentContext;
+    if (context != null) {
+      final l10n = AppLocalizations.of(context);
+      final sessions = widget.sessions.sessions;
+      final items = [for (final s in sessions) ...largeUnsavedItems(l10n, s)];
+      if (items.isNotEmpty && !await confirmLargeContent(context, items)) {
+        final first = sessions.indexWhere((s) => largeUnsavedItems(l10n, s).isNotEmpty);
+        if (first >= 0) widget.sessions.select(first);
+        return AppExitResponse.cancel;
+      }
+    }
     await widget.placement?.saveNow();
     await widget.sessions.prepareForExit();
     return AppExitResponse.exit;

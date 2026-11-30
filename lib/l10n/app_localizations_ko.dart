@@ -251,7 +251,50 @@ class AppLocalizationsKo extends AppLocalizations {
   String get connectKeyPassphrase => '키 암호 (있으면)';
 
   @override
-  String get connectSaveProfile => '이 접속 정보 저장 (비밀번호는 저장하지 않습니다)';
+  String get connectSaveProfile => '이 접속 정보 저장';
+
+  @override
+  String get connectSavePassword => '비밀번호도 저장 (이 PC의 보안 저장소에 암호화해서)';
+
+  @override
+  String get connectSavePasswordUnavailable =>
+      '이 PC에서는 비밀번호를 저장할 수 없습니다 (보안 저장소 없음)';
+
+  @override
+  String get connectSavePasswordFailed => '비밀번호를 저장하지 못했습니다';
+
+  @override
+  String get addressBookPasswordSaved => '비밀번호 저장됨 — 눌러서 지우기';
+
+  @override
+  String get addressBookPasswordForgotten => '저장된 비밀번호를 지웠습니다';
+
+  @override
+  String get connectReconnectTitle => '다시 연결';
+
+  @override
+  String get closeLargeTitle => '저장하지 않은 큰 내용이 있습니다';
+
+  @override
+  String closeLargeBody(String items) {
+    return '$items\n\n10만 자가 넘는 내용입니다. 닫기 전에 파일로 저장하는 것이 좋습니다.';
+  }
+
+  @override
+  String closeLargeSender(String name, String size) {
+    return '라인 전송기: $name ($size)';
+  }
+
+  @override
+  String closeLargeEditor(String name, String size) {
+    return '편집기: $name ($size)';
+  }
+
+  @override
+  String get closeLargeCloseAnyway => '저장하지 않고 닫기';
+
+  @override
+  String get closeLargeGoSave => '돌아가서 저장';
 
   @override
   String get connectDeleteProfile => '저장된 접속 삭제';
@@ -359,6 +402,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get localDropActive => '놓으면 이 폴더로 복사합니다';
+
+  @override
+  String get terminalPaneTitle => '터미널';
 
   @override
   String get terminalDropPath => '놓으면 경로를 입력합니다';
@@ -598,7 +644,7 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get connectPromptHint => '비밀번호는 저장되지 않습니다';
+  String get connectPromptHint => '\"비밀번호도 저장\"을 고를 때만 저장됩니다';
 
   @override
   String get settingsTooltip => '설정';

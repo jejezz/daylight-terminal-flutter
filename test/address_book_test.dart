@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:daylight_terminal/l10n/app_localizations.dart';
 import 'package:daylight_terminal/services/profile_store.dart';
+import 'package:daylight_terminal/services/secret_store.dart';
 import 'package:daylight_terminal/state/sessions_controller.dart';
 import 'package:daylight_terminal/theme/app_theme.dart';
 import 'package:daylight_terminal/widgets/address_book_dialog.dart';
@@ -16,12 +17,19 @@ const _saved = [
   {'id': '3', 'host': 'c.example', 'port': 22, 'username': 'me', 'name': 'Home NAS'},
 ];
 
-Future<(SessionsController, ProfileStore)> _pump(WidgetTester tester, {Object? profiles = _saved}) async {
+Future<(SessionsController, ProfileStore)> _pump(
+  WidgetTester tester, {
+  Object? profiles = _saved,
+  Map<String, String> passwords = const {},
+}) async {
   tester.view.physicalSize = const Size(1200, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   SharedPreferences.setMockInitialValues({if (profiles != null) 'ssh_profiles': jsonEncode(profiles)});
   final store = await ProfileStore.load();
+  for (final e in passwords.entries) {
+    await store.saveSecret(e.key, SshSecret(password: e.value));
+  }
   final sessions = SessionsController(store);
   await tester.pumpWidget(
     ChangeNotifierProvider<SessionsController>.value(
@@ -130,10 +138,54 @@ void main() {
     final (sessions, _) = await _pump(tester);
     await tester.tap(find.byTooltip('연결').first);
     await tester.pumpAndSettle();
-    expect(find.text('비밀번호는 저장되지 않습니다'), findsOneWidget);
+    expect(find.text('"비밀번호도 저장"을 고를 때만 저장됩니다'), findsOneWidget);
+    // 비밀번호 저장은 기본으로 꺼져 있다.
+    final save = tester.widget<CheckboxListTile>(find.byKey(const ValueKey('prompt-save-password')));
+    expect(save.value, isFalse);
+    expect(save.onChanged, isNotNull);
     await tester.tap(find.widgetWithText(TextButton, '취소'));
     await tester.pumpAndSettle();
     expect(sessions.sessions, hasLength(1));
     expect(find.text('주소록'), findsOneWidget); // 주소록은 열려 있다
+  });
+
+  testWidgets('a saved password is marked and can be forgotten; deleting the profile removes it too', (tester) async {
+    final (_, store) = await _pump(tester, passwords: {'1': 'pw'});
+    expect(find.byTooltip('비밀번호 저장됨 — 눌러서 지우기'), findsOneWidget);
+    expect((await store.secretFor('1'))?.password, 'pw');
+
+    await tester.tap(find.byTooltip('비밀번호 저장됨 — 눌러서 지우기'));
+    await tester.pumpAndSettle();
+    expect(store.hasSecret('1'), isFalse);
+    expect(await store.secretFor('1'), isNull);
+    expect(find.byTooltip('비밀번호 저장됨 — 눌러서 지우기'), findsNothing);
+
+    await store.saveSecret('2', const SshSecret(password: 'x', passphrase: 'y'));
+    await store.deleteProfile('2');
+    expect(store.hasSecret('2'), isFalse);
+  });
+
+  test('secrets never go into the profile list, and an empty secret is not stored', () async {
+    SharedPreferences.setMockInitialValues({});
+    final memory = MemorySecretStore();
+    final store = await ProfileStore.load(secrets: memory);
+    await store.saveSecret('9', const SshSecret(password: 'p1', passphrase: 'k1'));
+    final prefs = await SharedPreferences.getInstance();
+    for (final k in prefs.getKeys()) {
+      expect('${prefs.get(k)}', isNot(contains('p1')));
+    }
+    final back = await store.secretFor('9');
+    expect((back?.password, back?.passphrase), ('p1', 'k1'));
+    await store.saveSecret('9', const SshSecret());
+    expect(store.hasSecret('9'), isFalse);
+    expect(memory.values, isEmpty);
+  });
+
+  test('without a secure store nothing can be saved', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await ProfileStore.load(secrets: MemorySecretStore(available: false));
+    expect(store.canSaveSecrets, isFalse);
+    expect(await store.saveSecret('1', const SshSecret(password: 'p')), isFalse);
+    expect(store.hasSecret('1'), isFalse);
   });
 }

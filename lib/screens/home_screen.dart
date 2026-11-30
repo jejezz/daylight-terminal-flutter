@@ -21,12 +21,14 @@ import '../widgets/address_book_dialog.dart';
 import '../widgets/connect_panel.dart';
 import '../widgets/line_sender.dart';
 import '../widgets/hex_view.dart';
+import '../widgets/large_content_guard.dart';
 import '../widgets/local_folder_pane.dart';
 import '../widgets/pane_divider.dart';
 import '../widgets/remote_editor_pane.dart';
 import '../widgets/serial_connect_panel.dart';
 import '../widgets/sftp_pane.dart';
 import '../widgets/status_bar.dart';
+import '../widgets/terminal_bars.dart';
 import '../widgets/tab_bar_row.dart';
 import '../widgets/settings_dialog.dart';
 import '../widgets/terminal_pane.dart';
@@ -64,7 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
         AppShortcut.closeTab.activator: () async {
           // 편집기에 저장하지 않은 파일이 있으면 닫기 전에 묻는다.
           final session = current;
-          if (session != null && !await confirmCloseSessionEditor(context, session)) return;
+          if (session != null && !await confirmCloseTab(context, session)) return;
           controller.closeCurrent();
         },
         AppShortcut.toggleLogging.activator: () {
@@ -104,19 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
           title: const Text(AppIdentity.displayName),
           actions: [
             const HelpModeButton(),
-            if (current != null)
-              ListenableBuilder(
-                listenable: current,
-                builder: (context, _) => current.connected
-                    ? IconButton(
-                        tooltip: current is LocalShellSession ? l10n.shellTerminate : l10n.connectDisconnect,
-                        icon: PhosphorIcon(
-                          current is LocalShellSession ? PhosphorIconsDuotone.power : PhosphorIconsDuotone.linkBreak,
-                        ),
-                        onPressed: current.disconnect,
-                      ).help(HelpId.disconnect)
-                    : const SizedBox.shrink(),
-              ),
+            // 연결 끊기 / 셸 종료는 터미널 위 줄(TerminalHeader)에 있다.
             IconButton(
               tooltip: l10n.addressBookTooltip(AppShortcut.addressBook.label),
               icon: const PhosphorIcon(PhosphorIconsDuotone.bookOpen),
@@ -260,67 +250,20 @@ class _SessionViewState extends State<_SessionView> {
   /// 자리를 바꿔도 편집기 칸의 상태(스크롤, 끌어놓기 표시)가 남도록 위젯을 옮긴다.
   final _editorKey = GlobalKey();
 
-  /// 서버가 연결을 닫은 뒤 사용자가 "다시 연결"이나 "탭 닫기"를 골랐다 (접속 화면으로 넘어가도 된다).
-  bool _lostHandled = false;
-  bool _lostDialogOpen = false;
-
-  /// 서버가 연결을 닫았을 때: 화면(LineSender 포함)을 그대로 두고 물어본다. 접속 화면으로 바로 넘어가면
-  /// LineSender의 내용이 사라지기 때문이다. 저장하지 않은 내용이 있으면 고른 뒤에 저장/버리기를 묻는다.
-  Future<void> _askAfterLost() async {
-    _lostDialogOpen = true;
-    final l10n = AppLocalizations.of(context);
-    final controller = context.read<SessionsController>();
-    while (mounted) {
-      final close = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => AlertDialog(
-          title: Text(l10n.connectLostTitle),
-          content: Text(l10n.connectLostBody),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.tabClose)),
-            FilledButton(
-              autofocus: true,
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(l10n.connectReconnect),
-            ),
-          ],
-        ),
-      );
-      if (!mounted) return;
-      // 저장하지 않은 내용을 저장하거나 버리기로 했을 때만 진행한다. 취소하면 다시 묻는다.
-      if (!(await (_senderKey.currentState?.confirmDiscard() ?? Future.value(true)))) continue;
-      if (!mounted) return;
-      _lostDialogOpen = false;
-      if (close ?? false) {
-        controller.closeAt(controller.sessions.indexOf(widget.session));
-      } else {
-        setState(() => _lostHandled = true);
-      }
-      return;
-    }
-  }
+  /// 한 번이라도 연결된 뒤에는 연결이 끊겨도(사용자가 끊었든 서버가 닫았든) 화면 배치를 그대로 두고 터미널 자리만
+  /// 다시 연결 폼으로 바꾼다 — 탐색기·편집기·LineSender의 내용이 그대로 남는다.
+  bool _shown = false;
 
   @override
   Widget build(BuildContext context) {
     final session = context.watch<TerminalSession>();
-    if (session.connected) _lostHandled = false;
-    final ssh = widget.session;
-    final lost = ssh is SshSessionProvider && ssh.status == SessionStatus.error && ssh.error == SessionError.closed;
-    final askLost = lost && !_lostHandled;
-    if (askLost && !_lostDialogOpen && session.isActive) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_lostDialogOpen) _askAfterLost();
-      });
+    if (session.connected) _shown = true;
+    // 처음 연결하기 전에는 접속 폼을 화면 전체에 보여 준다 (SSH: 서버 접속, 시리얼: 포트와 통신 설정).
+    if (!session.connected && !_shown) {
+      if (widget.session is SshSessionProvider) return const ConnectPanel();
+      if (widget.session is SerialSession) return const SerialConnectPanel();
     }
-    // SSH 탭은 연결하기 전에 접속 폼을 보여 준다.
-    if (!session.connected && ssh is SshSessionProvider && !askLost) {
-      return const ConnectPanel();
-    }
-    // 시리얼 탭은 연결하기 전에 포트와 통신 설정을 고르는 폼을 보여 준다.
-    if (!session.connected && widget.session is SerialSession) {
-      return const SerialConnectPanel();
-    }
+    final reconnect = !session.connected && _shown && widget.session is! LocalShellSession;
 
     final scheme = Theme.of(context).colorScheme;
     return Column(
@@ -443,13 +386,23 @@ class _SessionViewState extends State<_SessionView> {
                   Expanded(
                     child: Column(
                       children: [
+                        // 시리얼 탭은 자기 도구 줄에 연결 끊기 버튼이 있다.
+                        if (widget.session case final SerialSession serial)
+                          _SerialBar(session: serial)
+                        else
+                          const TerminalHeader(),
                         if (widget.session case final LocalShellSession local) _ShellBanner(session: local),
-                        if (widget.session case final SerialSession serial) _SerialBar(session: serial),
                         Expanded(
-                          child: widget.session is SerialSession
+                          child: reconnect
+                              // 연결이 끊긴 SSH·시리얼 탭: 터미널 자리에 다시 연결 폼 (터미널 내용은 세션에 남아 있다).
+                              ? (widget.session is SerialSession
+                                    ? const SerialConnectPanel()
+                                    : const ConnectPanel(inline: true))
+                              : widget.session is SerialSession
                               ? _SerialBody(session: widget.session as SerialSession)
                               : const TerminalPane().help(HelpId.terminal),
                         ),
+                        const TerminalFooter(),
                         ...below,
                       ],
                     ),
@@ -587,6 +540,8 @@ class _SerialBar extends StatelessWidget {
               ),
               const Spacer(),
               Text(l10n.serialBytes(session.byteCount), style: small?.copyWith(color: scheme.onSurfaceVariant)),
+              const SizedBox(width: AppSpacing.sm),
+              const TerminalDisconnectButton(),
             ],
           ),
         ).help(HelpId.serialBar);
