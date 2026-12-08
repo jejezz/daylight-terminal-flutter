@@ -60,7 +60,7 @@ flutter pub get
 flutter run -d macos
 ```
 
-릴리스: `scripts/bump-version.sh patch` → 병합 → `vX.Y.Z` 태그. CI가 모든 플랫폼을 빌드해서 올립니다. 규칙: [application-release-templates/conventions](https://github.com/jejezz/application-release-templates/tree/main/conventions).
+릴리스: `scripts/bump-version.sh patch` → 병합 → `vX.Y.Z` 태그 푸시 → 지원하는 OS마다 태그에서 `scripts/package.sh --upload vX.Y.Z`(Windows는 Git Bash) → 모두 올린 뒤 `gh release edit vX.Y.Z --draft=false`로 초안을 게시합니다. 규칙: [application-release-templates/conventions](https://github.com/jejezz/application-release-templates/tree/main/conventions).
 
 ## 크레딧
 
