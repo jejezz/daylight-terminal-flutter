@@ -7,9 +7,6 @@ daylight-commander 계열 앱.
 https://github.com/jejezz/application-release-templates/tree/main/conventions
 규약을 따른다. 이 앱에 적용된 규약 버전: conventions-v1
 
-데스크톱 릴리스는 로컬 방식(`scripts/package.sh`, conventions/workflow.md "로컬 방식")이다. 태그를 `main`에 푸시한 뒤 OS마다
-태그에서 `scripts/package.sh --upload vX.Y.Z`(Windows는 Git Bash), 모두 올린 뒤 `gh release edit vX.Y.Z --draft=false`.
-
 ## 앱 고유 요구사항
 
 - 하나의 SSH 연결에서 셸 채널과 SFTP 채널을 함께 연다.
@@ -141,7 +138,7 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
   Hex 보기는 터미널 화면이 아니라 실제로 받은 바이트(`rawBytes`, 최대 2MB)다. 줄 끝 기본값은 LF(portside와 같음, SSH/셸은 CR). 연결하면 깨우는 CRLF를 한 번 보낸다.
 - 장치가 뽑히면(스트림 오류 또는 오류 없이 끝남, 쓰기 오류) 포트를 닫고 오류 상태가 되어 연결 폼으로 돌아간다. 기록(Recording)은 받은 바이트를 그대로 쓴다.
 - 네이티브 `libserialport`는 플러그인이 빌드한다. macOS는 podspec이 `autogen.sh`/`configure`를 돌려서 `brew install automake libtool`이,
-  Linux는 `libudev-dev`가 필요하다 (`scripts/package.sh --check`가 빠진 것을 알려 준다). 앱 샌드박스와는 무관하다.
+  Linux는 `libudev-dev`가 필요하다 (`release.yml`에 설치 단계가 있다). 앱 샌드박스와는 무관하다.
 
 ## 지난번 작업 되살리기 (탭·연결·글)
 

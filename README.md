@@ -60,7 +60,7 @@ flutter pub get
 flutter run -d macos
 ```
 
-Releasing: `scripts/bump-version.sh patch`, merge, then tag `vX.Y.Z`. On each supported OS run `scripts/package.sh --upload vX.Y.Z` from the tag (Windows: Git Bash), then publish the draft with `gh release edit vX.Y.Z --draft=false`. Rules: [application-release-templates/conventions](https://github.com/jejezz/application-release-templates/tree/main/conventions).
+Releasing: `scripts/bump-version.sh patch`, merge, then tag `vX.Y.Z` — CI builds and publishes every platform. Rules: [application-release-templates/conventions](https://github.com/jejezz/application-release-templates/tree/main/conventions).
 
 ## Credits
 
