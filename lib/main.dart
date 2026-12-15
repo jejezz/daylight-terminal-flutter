@@ -19,6 +19,7 @@ import 'about/about_dialog.dart';
 import 'about/app_menu_bar.dart';
 import 'about/extra_licenses.dart';
 import 'app_identity.dart';
+import 'interop/app_registry.dart';
 import 'l10n/app_localizations.dart';
 import 'settings/app_settings.dart';
 import 'screens/home_screen.dart';
@@ -58,7 +59,31 @@ void _mark(String step) {
   }
 }
 
-Future<void> main() async {
+/// 명령줄의 `--cwd <폴더>`(또는 `--cwd=<폴더>`). 다른 Daylight 앱이 "여기서 터미널 열기"로
+/// 부를 때 쓴다. 없거나 비어 있으면 null.
+String? parseCwdArg(List<String> args) {
+  for (var i = 0; i < args.length; i++) {
+    final a = args[i];
+    if (a == '--cwd') return i + 1 < args.length && args[i + 1].isNotEmpty ? args[i + 1] : null;
+    if (a.startsWith('--cwd=') && a.length > 6) return a.substring(6);
+  }
+  return null;
+}
+
+/// 다른 Daylight 앱이 이 앱을 찾아 부를 수 있게 등록 파일에 적는다 (`lib/interop/app_registry.dart`).
+void _registerForOtherApps() {
+  if (!_isDesktop || Platform.environment.containsKey('FLUTTER_TEST')) return;
+  AppRegistry().register(
+    RegisteredApp(
+      id: 'daylight-terminal',
+      name: AppIdentity.displayName,
+      exe: Platform.resolvedExecutable,
+      capabilities: const {'terminal'},
+    ),
+  );
+}
+
+Future<void> main(List<String> args) async {
   _boot.start();
   WidgetsFlutterBinding.ensureInitialized();
   _mark('binding');
@@ -114,7 +139,13 @@ Future<void> main() async {
     await Future<void>.delayed(const Duration(milliseconds: 60));
   };
   // 새 탭 메뉴에 보일 로컬 셸 목록 (Windows는 WSL 배포판을 묻느라 잠깐 걸린다). 셸 목록이 있어야 지난번 탭을 다시 열 수 있다.
-  unawaited(sessions.loadShells().then((_) => sessions.restoreTabs()));
+  // `--cwd`로 불렸으면 지난번 탭을 되살린 뒤 그 폴더에서 시작하는 셸 탭을 하나 더 연다.
+  final cwd = parseCwdArg(args);
+  unawaited(sessions.loadShells().then((_) async {
+    await sessions.restoreTabs();
+    if (cwd != null) sessions.addLocalAt(cwd);
+  }));
+  _registerForOtherApps();
   DiagLog.log('startup ready');
   // 데스크톱이 아니거나 UPDATE_SERVER 가 비어 있으면 null — 업데이트 확인 없음.
   final updates = await UpdateService.create();

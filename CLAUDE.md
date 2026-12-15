@@ -346,3 +346,11 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 - Windows/Linux에서 큰 파일을 끌어내면, 로컬 사본을 다 받을 때까지 기다려야 끌기가 시작된다.
 - "탐색기를 터미널 경로로 이동"은 셸에 `printf`(OSC 7)를 입력해서 경로를 얻는다 — bash/zsh/sh 계열 셸 기준이고,
   입력한 명령이 터미널에 한 줄 보인다.
+
+## 앱 간 연동 (Daylight 앱끼리)
+
+- 실행할 때 공용 등록 파일(`apps.json`, Windows `%APPDATA%\Daylight\`)에 이 앱의 실행 파일 경로와 능력
+  `terminal`을 적는다 — `lib/interop/app_registry.dart`(다른 Daylight 앱과 똑같이 둔다).
+- 명령줄 `--cwd <폴더>`(또는 `--cwd=<폴더>`)로 불리면 지난번 탭을 되살린 뒤 그 폴더에서 시작하는 로컬 셸 탭을
+  하나 더 연다(`parseCwdArg`, `SessionsController.addLocalAt`). daylight-commander 의 `OpenTerminal`이 쓴다 —
+  이 인자를 바꾸면 그쪽도 같이 고친다.
