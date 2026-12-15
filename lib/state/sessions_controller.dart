@@ -128,6 +128,21 @@ class SessionsController extends ChangeNotifier {
     return session;
   }
 
+  /// [directory]에서 시작하는 로컬 기본 셸 탭을 연다. 다른 앱이 `--cwd`로 부를 때 쓴다.
+  /// 폴더가 없으면 셸의 기본 시작 폴더로 연다. 쓸 수 있는 셸이 없으면 null.
+  LocalShellSession? addLocalAt(String directory) {
+    if (_shells.isEmpty) return null;
+    final session = LocalShellSession(
+      _shells.first,
+      scrollback: scrollback?.call() ?? 10000,
+      ptyFactory: ptyFactory,
+      startDirectory: Directory(directory).existsSync() ? directory : null,
+    );
+    _addSession(session);
+    unawaited(session.start());
+    return session;
+  }
+
   /// 지금 탭이 아직 연결하지 않은 빈 SSH 탭이면 그 자리에서 로컬 셸 탭으로 바꾼다 (빈 탭이 남지 않게).
   /// 연결 중이거나 이미 연결되어 있거나 다른 종류의 탭이면 새 탭으로 연다.
   LocalShellSession openLocalHere(LocalShell shell) {
