@@ -354,7 +354,9 @@ abstract class LocalFolderSession extends TerminalSession {
         for (var c = 'A'.codeUnitAt(0); c <= 'Z'.codeUnitAt(0); c++)
           Directory('${String.fromCharCode(c)}:\\')
               .exists()
-              .timeout(const Duration(milliseconds: 400), onTimeout: () => false),
+              .timeout(const Duration(milliseconds: 400), onTimeout: () => false)
+              // 매체가 없는 드라이브(빈 카드 리더 등)는 오류를 던진다 — 목록에서만 뺀다.
+              .catchError((Object _) => false, test: (e) => e is FileSystemException),
       ]);
       for (var i = 0; i < checks.length; i++) {
         if (checks[i]) {
