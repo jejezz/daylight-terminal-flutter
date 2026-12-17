@@ -455,4 +455,19 @@ void main() {
     final before = text(tester).substring(0, controller.selection.baseOffset);
     expect('\n'.allMatches(before).length, 2); // line1, fdt 다음 — line3 끝에 있다
   });
+
+  testWidgets('특수문자가 있으면 정리 버튼이 보이고, 누르면 정리된다', (tester) async {
+    await pumpSender(tester, width: 360);
+    final button = find.byKey(const ValueKey('line-sender-clean'));
+    expect(button, findsNothing);
+
+    await typeText(tester, 'echo\u00A0“a”');
+    await tester.pump();
+    expect(button, findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await act(tester, () => tester.tap(button));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'echo "a"');
+    expect(button, findsNothing);
+  });
 }
