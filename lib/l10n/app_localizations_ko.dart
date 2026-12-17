@@ -932,6 +932,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get senderNew => '새로 만들기';
 
   @override
+  String senderClean(int count) {
+    return '특수문자 $count개 · 정리';
+  }
+
+  @override
+  String get senderCleanTooltip =>
+      '특수 공백·따옴표·줄표는 일반 문자로 바꾸고, 안 보이는 문자와 줄 끝 공백은 지웁니다';
+
+  @override
+  String get helpSenderClean =>
+      '특수문자 정리\n명령을 깨뜨릴 수 있는 특수 공백, 둥근 따옴표, 긴 줄표, 안 보이는 문자, 줄 끝 공백을 고칩니다.';
+
+  @override
   String get senderModified => '변경됨';
 
   @override

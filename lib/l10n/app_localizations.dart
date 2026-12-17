@@ -1685,6 +1685,24 @@ abstract class AppLocalizations {
   /// **'새로 만들기'**
   String get senderNew;
 
+  /// No description provided for @senderClean.
+  ///
+  /// In ko, this message translates to:
+  /// **'특수문자 {count}개 · 정리'**
+  String senderClean(int count);
+
+  /// No description provided for @senderCleanTooltip.
+  ///
+  /// In ko, this message translates to:
+  /// **'특수 공백·따옴표·줄표는 일반 문자로 바꾸고, 안 보이는 문자와 줄 끝 공백은 지웁니다'**
+  String get senderCleanTooltip;
+
+  /// No description provided for @helpSenderClean.
+  ///
+  /// In ko, this message translates to:
+  /// **'특수문자 정리\n명령을 깨뜨릴 수 있는 특수 공백, 둥근 따옴표, 긴 줄표, 안 보이는 문자, 줄 끝 공백을 고칩니다.'**
+  String get helpSenderClean;
+
   /// No description provided for @senderModified.
   ///
   /// In ko, this message translates to:

@@ -192,6 +192,10 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 - 끌어넣기: 입력 칸에 텍스트 파일(`SenderFile.textExtensions`: txt, md, cfg, ini, conf, json, yaml, sh 등)을 끌어놓으면 열기와 같이 내용을 불러온다(변경이 있으면 먼저 묻는다). 목록에 없는 형식은 안내만 하고 열지 않는다. 이 앱에서 끌어낸 것(`FlutterDragOut.inProgress`)은 무시한다.
 - 테스트의 파일 선택창은 `FileSelectorPlatform.instance`를 가짜로 바꿔서 쓴다 (`test/line_sender_file_test.dart`).
 
+- **특수문자 표시**(`services/special_chars.dart`, `widgets/sender_controller.dart`): 붙여넣은 글의 안 보이는 문자를 **화면에서만** 기호로 그린다 (글은 그대로라 복사·저장·전송에 영향 없음; 대상은 모두 코드 단위 하나라 커서가 어긋나지 않는다).
+  특수 공백 `␣`, 폭 없는 문자·BOM·방향 제어·혼자 남은 CR `¦`, 줄 끝 공백 `·`, 탭·둥근 따옴표·긴 줄표는 배경색. 이름 줄의 "특수문자 N개 · 정리"가 ASCII로 바꾸거나 지운다 (줄 끝 공백은 `\` 뒤에 있을 때만 센다). 전송할 때 몰래 바꾸지 않는다.
+  **CRLF만** 입력되는 즉시 LF로 바꾼다 (보낼 때의 줄 끝은 칩이, 저장할 때는 파일의 원래 줄바꿈이 정한다). 혼자 있는 CR은 자동으로 바꾸지 않는다 (CR·LF 처리는 보수적으로 — 사용자 요청).
+
 ## 관리자 권한 (Windows)
 
 - 설정 창 "관리자 권한" 섹션(Windows만). 로컬 셸(ConPTY)은 앱의 권한을 그대로 물려받고 실행 중인 프로세스의 권한은 못 바꾸므로,

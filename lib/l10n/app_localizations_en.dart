@@ -952,6 +952,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get senderNew => 'New script';
 
   @override
+  String senderClean(int count) {
+    return '$count special · Clean';
+  }
+
+  @override
+  String get senderCleanTooltip =>
+      'Turn special spaces, quotes and dashes into plain ones and remove invisible characters and trailing spaces';
+
+  @override
+  String get helpSenderClean =>
+      'Clean special characters\nFixes characters that would break a command: special spaces, curly quotes, dashes, invisible characters and trailing spaces.';
+
+  @override
   String get senderModified => 'modified';
 
   @override
