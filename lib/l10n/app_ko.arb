@@ -779,5 +779,21 @@
   "editorErrNotText": "UTF-8 또는 CP949 텍스트 파일만 열 수 있습니다",
   "editorErrUnencodable": "'{char}' 글자는 이 파일의 인코딩으로 저장할 수 없습니다. 아래 줄에서 인코딩을 UTF-8로 바꾸면 저장할 수 있습니다.",
   "@editorErrUnencodable": {"placeholders": {"char": {"type": "String"}}},
-  "helpEditor": "편집기\n텍스트 파일을 열어 고치고 저장합니다. SSH 탭에서는 서버의 파일을 SFTP로 고치므로 서버에 아무것도 설치하지 않고, 로컬 셸·시리얼 탭에서는 이 PC의 파일을 고칩니다. 저장할 때 그사이 파일이 바뀌었는지 먼저 확인합니다. 탐색기에서 파일을 오른쪽 클릭 → 편집(또는 F4)으로 열거나, 파일을 이 칸으로 끌어다 놓거나, + 버튼으로 새 파일을 만들 수 있습니다. 서버 탭에서 이 PC의 파일을 끌어놓으면 내용을 새 파일로 열어, 서버 경로를 정해 저장할 수 있습니다. UTF-8 외에 옛 한국어 Windows 파일의 CP949도 열고 저장할 때 같은 인코딩으로 되돌립니다 (아래 줄에서 바꿀 수 있습니다). 셸 스크립트와 설정 파일은 색으로 구분해 보여 줍니다."
+  "editorFind": "찾기",
+  "editorFindButton": "찾기·바꾸기 ({key})",
+  "@editorFindButton": {"placeholders": {"key": {"type": "String"}}},
+  "editorFindNext": "다음 찾기 (Enter, F3)",
+  "editorFindPrevious": "이전 찾기 (Shift+Enter, Shift+F3)",
+  "editorFindCase": "대소문자 구분",
+  "editorFindClose": "닫기 (Esc)",
+  "editorFindNone": "없음",
+  "editorReplaceToggle": "바꾸기 펼치기/접기 ({key})",
+  "@editorReplaceToggle": {"placeholders": {"key": {"type": "String"}}},
+  "editorReplaceWith": "바꿀 내용",
+  "editorReplace": "바꾸기",
+  "editorReplaceAll": "모두 바꾸기",
+  "editorReplaceAllShort": "모두",
+  "editorReplaced": "{count}곳을 바꿨습니다",
+  "@editorReplaced": {"placeholders": {"count": {"type": "int"}}},
+  "helpEditor": "편집기\n텍스트 파일을 열어 고치고 저장합니다. SSH 탭에서는 서버의 파일을 SFTP로 고치므로 서버에 아무것도 설치하지 않고, 로컬 셸·시리얼 탭에서는 이 PC의 파일을 고칩니다. 저장할 때 그사이 파일이 바뀌었는지 먼저 확인합니다. 탐색기에서 파일을 오른쪽 클릭 → 편집(또는 F4)으로 열거나, 파일을 이 칸으로 끌어다 놓거나, + 버튼으로 새 파일을 만들 수 있습니다. 서버 탭에서 이 PC의 파일을 끌어놓으면 내용을 새 파일로 열어, 서버 경로를 정해 저장할 수 있습니다. UTF-8 외에 옛 한국어 Windows 파일의 CP949도 열고 저장할 때 같은 인코딩으로 되돌립니다 (아래 줄에서 바꿀 수 있습니다). 셸 스크립트와 설정 파일은 색으로 구분해 보여 줍니다. Ctrl+F(macOS ⌘F)로 찾고 Ctrl+H(⌥⌘F)로 바꿉니다."
 }

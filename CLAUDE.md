@@ -277,6 +277,8 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 - **끌어놓기로 열기** (`RemoteEditorPane`의 `DropTarget` + `DragTarget<PaneDragData>`, `openDroppedPaths`): 이 앱의 탐색기 행을 끌어놓으면 그 파일을 연다 (서버 탭은 서버 경로를 SFTP로 바로 읽고, 로컬 탭은 이 PC 경로). 폴더는 여러 개 중에 섞여 있으면 건너뛰고, 한 개만 끌었는데 못 열면 이유를 알린다.
   OS 탐색기/Finder에서 끌어온 **이 PC의 파일**은 로컬 탭에서는 바로 열고, **서버 탭에서는 내용을 새 파일("제목 없음")로 열어** 저장할 때 서버 경로를 묻는다 (제안 이름은 원래 파일 이름, 줄바꿈·BOM은 그대로; `RemoteEditorController.openLocalFileAsNew`). 이 앱에서 끌어낸 것은 무시한다 (`FlutterDragOut.inProgress`).
   실제 OS 끌기는 자동 테스트로 확인하지 못했다 (앱 안의 끌기와 `openDroppedPaths`는 테스트한다).
+- **찾기·바꾸기** (`state/editor_find.dart`, `widgets/editor_find_bar.dart`): Ctrl+F(⌘F) 찾기, Ctrl+H(⌥⌘F) 바꾸기, F3/Shift+F3(⌘G)·Enter/Shift+Enter 다음·이전, Esc 닫기, 아래 줄의 돋보기 버튼. 지금 보이는 파일이 대상이고 `몇 번째/전체`를 보인다. 대소문자 구분만 있다 (정규식 없음, 목록 보기 없음).
+  색칠은 `HighlightController.showMatches`(지금 곳 앞뒤 2000곳까지), 스크롤은 `_EditorFieldState._scrollToMatch`(줄 번호 x 줄 높이, 줄 앞부분 너비 측정). 테스트: `test/editor_find_test.dart`.
 - 규칙: **UTF-8 또는 CP949** 텍스트만, 2MB 초과·NUL 바이트(바이너리)·폴더·장치는 거부 (`SenderFile.decode(rejectBinary: true, allowLegacy: true)`; LineSender는 `allowLegacy` 없이 UTF-8만).
   줄바꿈(CRLF)과 BOM은 저장할 때 원래대로 되돌린다. 심볼릭 링크는 실제 경로를 편집한다.
 - **CP949** (`services/text_encoding.dart`, 표는 `cp949_table.dart`): 한국어 Windows의 옛 파일(.bat, .ini, CSV)과 옛 서버의 글이 많아서 읽고 쓴다. 외부 패키지 없이 표로 변환한다 (macOS·Linux도 같은 결과).
