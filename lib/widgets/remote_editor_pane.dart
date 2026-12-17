@@ -10,11 +10,13 @@ import '../services/remote_text_file.dart';
 import '../services/sender_file.dart';
 import '../services/text_encoding.dart';
 import '../settings/terminal_prefs.dart';
+import '../state/editor_find.dart';
 import '../state/remote_editor_controller.dart';
 import '../state/terminal_session.dart';
 import '../theme/app_theme.dart';
 import '../theme/phosphor_icons.dart';
 import '../utils/ui_scale.dart';
+import 'editor_find_bar.dart';
 import 'file_pane_parts.dart' show PaneDragData;
 import 'highlight_controller.dart';
 import 'pane_title.dart';
@@ -328,18 +330,57 @@ class _RemoteEditorPaneState extends State<RemoteEditorPane> {
     );
   }
 
+  /// 찾기 단축키. 본문과 찾기 막대 어디에 포커스가 있어도 받는다.
+  KeyEventResult _onFindKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final find = controller.find;
+    final mac = defaultTargetPlatform == TargetPlatform.macOS;
+    final kb = HardwareKeyboard.instance;
+    final command = mac ? kb.isMetaPressed : kb.isControlPressed;
+    final key = event.logicalKey;
+    if (controller.current == null) return KeyEventResult.ignored;
+    if (command && key == LogicalKeyboardKey.keyF && !kb.isShiftPressed) {
+      find.open(replace: mac && kb.isAltPressed);
+    } else if (!mac && command && key == LogicalKeyboardKey.keyH && !kb.isShiftPressed) {
+      find.open(replace: true);
+    } else if (key == LogicalKeyboardKey.f3 || (mac && command && key == LogicalKeyboardKey.keyG)) {
+      if (!find.isOpen) {
+        find.open();
+      } else if (kb.isShiftPressed) {
+        find.previous();
+      } else {
+        find.next();
+      }
+    } else if (key == LogicalKeyboardKey.escape && find.isOpen) {
+      find.close();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
   Widget _content(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final scheme = Theme.of(context).colorScheme;
         final current = controller.current;
-        return ColoredBox(
+        return Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _onFindKey,
+          child: ColoredBox(
           color: scheme.surfaceContainerLowest,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _TabStrip(controller: controller, dockedBottom: widget.dockedBottom, onSwap: widget.onSwap),
+              ListenableBuilder(
+                listenable: controller.find,
+                builder: (context, _) => controller.find.isOpen
+                    ? EditorFindBar(find: controller.find)
+                    : const SizedBox.shrink(),
+              ),
               Expanded(
                 child: controller.documents.isEmpty
                     ? _EmptyEditor(controller: controller)
@@ -358,6 +399,7 @@ class _RemoteEditorPaneState extends State<RemoteEditorPane> {
               ),
               if (current != null) _StatusRow(controller: controller, doc: current),
             ],
+          ),
           ),
         );
       },
@@ -611,6 +653,64 @@ class _EditorFieldState extends State<_EditorField> {
     });
     // 방금 열었거나 탭을 눌러 이 파일로 왔으면 바로 쓸 수 있게 포커스를 준다.
     if (widget.active) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focus.requestFocus() : null);
+    _revealed = find.revealTick;
+    _closed = find.closeTick;
+    find.addListener(_onFind);
+  }
+
+  EditorFind get find => widget.controller.find;
+  int _revealed = 0;
+  int _closed = 0;
+
+  /// 본문의 글 모양 (찾은 곳의 화면 위치를 재는 데 쓴다).
+  TextStyle? _style;
+  StrutStyle? _strut;
+
+  void _onFind() {
+    final reveal = _revealed != find.revealTick;
+    final close = _closed != find.closeTick;
+    _revealed = find.revealTick;
+    _closed = find.closeTick;
+    if (!widget.active || (!reveal && !close)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (reveal) _scrollToMatch();
+      if (close) _focus.requestFocus();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// 지금 찾은 곳이 화면 밖이면 가운데로 스크롤한다. 줄을 넘기지 않으므로 줄 번호 x 줄 높이가 세로 위치다.
+  void _scrollToMatch() {
+    final index = find.index;
+    if (index < 0 || _style == null || !_vScroll.hasClients || !_hScroll.hasClients) return;
+    final text = widget.doc.text.text;
+    final match = find.matches[index];
+    final lineStart = match.start == 0 ? 0 : text.lastIndexOf('\n', match.start - 1) + 1;
+    final line = '\n'.allMatches(text.substring(0, lineStart)).length;
+    final painter = TextPainter(textDirection: TextDirection.ltr, strutStyle: _strut);
+    double widthOf(String s) {
+      painter
+        ..text = TextSpan(text: s, style: _style)
+        ..layout();
+      return painter.width;
+    }
+
+    widthOf('0');
+    final lineHeight = painter.height;
+    final left = AppSpacing.md + widthOf(text.substring(lineStart, match.start));
+    final right = AppSpacing.md + widthOf(text.substring(lineStart, match.end));
+    painter.dispose();
+
+    void reveal(ScrollController scroll, double from, double to, double margin) {
+      final p = scroll.position;
+      if (from - margin >= p.pixels && to + margin <= p.pixels + p.viewportDimension) return;
+      scroll.jumpTo((from - (p.viewportDimension - (to - from)) / 2).clamp(0.0, p.maxScrollExtent));
+    }
+
+    final top = AppSpacing.md + line * lineHeight;
+    reveal(_vScroll, top, top + lineHeight, lineHeight);
+    reveal(_hScroll, left, right, _charWidth * 2);
   }
 
   @override
@@ -623,6 +723,7 @@ class _EditorFieldState extends State<_EditorField> {
 
   @override
   void dispose() {
+    find.removeListener(_onFind);
     _focus.dispose();
     _vScroll.dispose();
     _hScroll.dispose();
@@ -710,6 +811,8 @@ class _EditorFieldState extends State<_EditorField> {
       forceStrutHeight: true,
     );
     _measure(style);
+    _style = style;
+    _strut = strut;
     widget.doc.text.palette = SyntaxPalette.of(scheme.brightness);
     // 편집기 글자는 터미널과 같은 글꼴·크기를 쓴다 ("화면 글자 크기" 배율은 받지 않는다).
     // 줄은 넘기지 않고 가로로 스크롤한다 — 한 줄이 화면 한 줄이라 줄 번호가 정확하다.
@@ -859,6 +962,12 @@ class _StatusRow extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+              IconButton(
+                tooltip: l10n.editorFindButton(defaultTargetPlatform == TargetPlatform.macOS ? '⌘F' : 'Ctrl+F'),
+                iconSize: 20,
+                icon: const PhosphorIcon(PhosphorIconsDuotone.magnifyingGlass),
+                onPressed: controller.find.open,
               ),
               IconButton(
                 tooltip: l10n.editorSaveAs,

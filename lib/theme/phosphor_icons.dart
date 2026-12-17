@@ -22,6 +22,7 @@ abstract final class PhosphorIconsDuotone {
   static const caretDown = IconData(0xe137, fontFamily: _family, matchTextDirection: true);
   static const caretLeft = IconData(0xe139, fontFamily: _family, matchTextDirection: true);
   static const caretRight = IconData(0xe13b, fontFamily: _family, matchTextDirection: true);
+  static const caretUp = IconData(0xe13d, fontFamily: _family, matchTextDirection: true);
   static const circleHalf = IconData(0xe18d, fontFamily: _family, matchTextDirection: true);
   static const copy = IconData(0xe1cb, fontFamily: _family, matchTextDirection: true);
   static const downloadSimple = IconData(0xe20d, fontFamily: _family, matchTextDirection: true);
@@ -61,6 +62,7 @@ abstract final class PhosphorIconsDuotone {
   static const translate = IconData(0xe4a3, fontFamily: _family, matchTextDirection: true);
   static const trash = IconData(0xe4a7, fontFamily: _family, matchTextDirection: true);
   static const uploadSimple = IconData(0xe4c1, fontFamily: _family, matchTextDirection: true);
+  static const textAa = IconData(0xe6ef, fontFamily: _family, matchTextDirection: true);
   static const usb = IconData(0xe957, fontFamily: _family, matchTextDirection: true);
   static const warning = IconData(0xe4e1, fontFamily: _family, matchTextDirection: true);
   static const warningCircle = IconData(0xe4e3, fontFamily: _family, matchTextDirection: true);
@@ -77,6 +79,7 @@ const _secondary = <int, IconData>{
   0xe137: IconData(0xe136, fontFamily: _family, matchTextDirection: true), // caretDown
   0xe139: IconData(0xe138, fontFamily: _family, matchTextDirection: true), // caretLeft
   0xe13b: IconData(0xe13a, fontFamily: _family, matchTextDirection: true), // caretRight
+  0xe13d: IconData(0xe13c, fontFamily: _family, matchTextDirection: true), // caretUp
   0xe18d: IconData(0xe18c, fontFamily: _family, matchTextDirection: true), // circleHalf
   0xe1cb: IconData(0xe1ca, fontFamily: _family, matchTextDirection: true), // copy
   0xe20d: IconData(0xe20c, fontFamily: _family, matchTextDirection: true), // downloadSimple
@@ -117,6 +120,7 @@ const _secondary = <int, IconData>{
   0xe4a7: IconData(0xe4a6, fontFamily: _family, matchTextDirection: true), // trash
   0xe4c1: IconData(0xe4c0, fontFamily: _family, matchTextDirection: true), // uploadSimple
   0xe957: IconData(0xe956, fontFamily: _family, matchTextDirection: true), // usb
+  0xe6ef: IconData(0xe6ee, fontFamily: _family, matchTextDirection: true), // textAa
   0xe4e1: IconData(0xe4e0, fontFamily: _family, matchTextDirection: true), // warning
   0xe4e3: IconData(0xe4e2, fontFamily: _family, matchTextDirection: true), // warningCircle
   0xe4f7: IconData(0xe4f6, fontFamily: _family, matchTextDirection: true), // x

@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -2480,10 +2477,88 @@ abstract class AppLocalizations {
   /// **'\'{char}\' 글자는 이 파일의 인코딩으로 저장할 수 없습니다. 아래 줄에서 인코딩을 UTF-8로 바꾸면 저장할 수 있습니다.'**
   String editorErrUnencodable(String char);
 
+  /// No description provided for @editorFind.
+  ///
+  /// In ko, this message translates to:
+  /// **'찾기'**
+  String get editorFind;
+
+  /// No description provided for @editorFindButton.
+  ///
+  /// In ko, this message translates to:
+  /// **'찾기·바꾸기 ({key})'**
+  String editorFindButton(String key);
+
+  /// No description provided for @editorFindNext.
+  ///
+  /// In ko, this message translates to:
+  /// **'다음 찾기 (Enter, F3)'**
+  String get editorFindNext;
+
+  /// No description provided for @editorFindPrevious.
+  ///
+  /// In ko, this message translates to:
+  /// **'이전 찾기 (Shift+Enter, Shift+F3)'**
+  String get editorFindPrevious;
+
+  /// No description provided for @editorFindCase.
+  ///
+  /// In ko, this message translates to:
+  /// **'대소문자 구분'**
+  String get editorFindCase;
+
+  /// No description provided for @editorFindClose.
+  ///
+  /// In ko, this message translates to:
+  /// **'닫기 (Esc)'**
+  String get editorFindClose;
+
+  /// No description provided for @editorFindNone.
+  ///
+  /// In ko, this message translates to:
+  /// **'없음'**
+  String get editorFindNone;
+
+  /// No description provided for @editorReplaceToggle.
+  ///
+  /// In ko, this message translates to:
+  /// **'바꾸기 펼치기/접기 ({key})'**
+  String editorReplaceToggle(String key);
+
+  /// No description provided for @editorReplaceWith.
+  ///
+  /// In ko, this message translates to:
+  /// **'바꿀 내용'**
+  String get editorReplaceWith;
+
+  /// No description provided for @editorReplace.
+  ///
+  /// In ko, this message translates to:
+  /// **'바꾸기'**
+  String get editorReplace;
+
+  /// No description provided for @editorReplaceAll.
+  ///
+  /// In ko, this message translates to:
+  /// **'모두 바꾸기'**
+  String get editorReplaceAll;
+
+  /// No description provided for @editorReplaceAllShort.
+  ///
+  /// In ko, this message translates to:
+  /// **'모두'**
+  String get editorReplaceAllShort;
+
+  /// No description provided for @editorReplaced.
+  ///
+  /// In ko, this message translates to:
+  /// **'{count}곳을 바꿨습니다'**
+  String editorReplaced(int count);
+
   /// No description provided for @helpEditor.
   ///
   /// In ko, this message translates to:
-  /// **'편집기\n텍스트 파일을 열어 고치고 저장합니다. SSH 탭에서는 서버의 파일을 SFTP로 고치므로 서버에 아무것도 설치하지 않고, 로컬 셸·시리얼 탭에서는 이 PC의 파일을 고칩니다. 저장할 때 그사이 파일이 바뀌었는지 먼저 확인합니다. 탐색기에서 파일을 오른쪽 클릭 → 편집(또는 F4)으로 열거나, 파일을 이 칸으로 끌어다 놓거나, + 버튼으로 새 파일을 만들 수 있습니다. 서버 탭에서 이 PC의 파일을 끌어놓으면 내용을 새 파일로 열어, 서버 경로를 정해 저장할 수 있습니다. UTF-8 외에 옛 한국어 Windows 파일의 CP949도 열고 저장할 때 같은 인코딩으로 되돌립니다 (아래 줄에서 바꿀 수 있습니다). 셸 스크립트와 설정 파일은 색으로 구분해 보여 줍니다.'**
+  /// **'편집기\n텍스트 파일을 열어 고치고 저장합니다. SSH 탭에서는 서버의 파일을 SFTP로 고치므로 서버에 아무것도 설치하지 않고, 로컬 셸·시리얼 탭에서는 이 PC의 파일을 고칩니다. 저장할 때 그사이 파일이 바뀌었는지 먼저 확인합니다. 탐색기에서 파일을 오른쪽 클릭 → 편집(또는 F4)으로 열거나, 파일을 이 칸으로 끌어다 놓거나, + 버튼으로 새 파일을 만들 수 있습니다. 서버 탭에서 이 PC의 파일을 끌어놓으면 내용을 새 파일로 열어, 서버 경로를 정해 저장할 수 있습니다. UTF-8 외에 옛 한국어 Windows 파일의 CP949도 열고 저장할 때 같은 인코딩으로 되돌립니다 (아래 줄에서 바꿀 수 있습니다). 셸 스크립트와 설정 파일은 색으로 구분해 보여 줍니다. Ctrl+F(macOS ⌘F)로 찾고 Ctrl+H(⌥⌘F)로 바꿉니다.'**
   String get helpEditor;
 }
 

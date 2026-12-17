@@ -1422,6 +1422,57 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get editorFind => 'Find';
+
+  @override
+  String editorFindButton(String key) {
+    return 'Find and replace ($key)';
+  }
+
+  @override
+  String get editorFindNext => 'Next match (Enter, F3)';
+
+  @override
+  String get editorFindPrevious => 'Previous match (Shift+Enter, Shift+F3)';
+
+  @override
+  String get editorFindCase => 'Match case';
+
+  @override
+  String get editorFindClose => 'Close (Esc)';
+
+  @override
+  String get editorFindNone => 'None';
+
+  @override
+  String editorReplaceToggle(String key) {
+    return 'Show or hide replace ($key)';
+  }
+
+  @override
+  String get editorReplaceWith => 'Replace with';
+
+  @override
+  String get editorReplace => 'Replace';
+
+  @override
+  String get editorReplaceAll => 'Replace all';
+
+  @override
+  String get editorReplaceAllShort => 'All';
+
+  @override
+  String editorReplaced(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Replaced $count matches',
+      one: 'Replaced 1 match',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get helpEditor =>
-      'Editor\nOpens a text file so you can edit and save it. On an SSH tab it edits the server\'s file over SFTP, so nothing is installed on the server; on local shell and serial tabs it edits files on this PC. Before saving, it checks whether the file changed in the meantime. Open a file with right-click → Edit (or F4) in the explorer, drag a file onto this panel, or use the + button to write a new file. On a server tab, dropping a file from this PC opens its content as a new file you can save to a server path. Besides UTF-8 it also opens CP949 (old Korean Windows) files and saves them back in the same encoding; you can change it on the line below. Shell scripts and config files are colored.';
+      'Editor\nOpens a text file so you can edit and save it. On an SSH tab it edits the server\'s file over SFTP, so nothing is installed on the server; on local shell and serial tabs it edits files on this PC. Before saving, it checks whether the file changed in the meantime. Open a file with right-click → Edit (or F4) in the explorer, drag a file onto this panel, or use the + button to write a new file. On a server tab, dropping a file from this PC opens its content as a new file you can save to a server path. Besides UTF-8 it also opens CP949 (old Korean Windows) files and saves them back in the same encoding; you can change it on the line below. Shell scripts and config files are colored. Find with Ctrl+F (⌘F on macOS) and replace with Ctrl+H (⌥⌘F).';
 }

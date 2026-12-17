@@ -62,6 +62,24 @@ class HighlightController extends TextEditingController {
   SyntaxKind? _cachedKind;
   List<SyntaxToken> _cachedTokens = const [];
 
+  /// 찾기에서 찾은 곳들 (겹치지 않고 앞에서부터)과 지금 가리키는 곳.
+  List<TextRange> _matches = const [];
+  int _currentMatch = -1;
+
+  /// 색을 칠하는 곳의 상한 — 한 글자를 큰 파일에서 찾아도 화면이 느려지지 않게, 지금 가리키는 곳의 앞뒤만 칠한다.
+  static const maxPaintedMatches = 2000;
+
+  List<TextRange> get shownMatches => _matches;
+  int get currentMatch => _currentMatch;
+
+  void showMatches(List<TextRange> matches, int current) {
+    if (identical(matches, _matches) && current == _currentMatch) return;
+    if (matches.isEmpty && _matches.isEmpty) return;
+    _matches = matches;
+    _currentMatch = current;
+    notifyListeners();
+  }
+
   SyntaxKind get kind => SyntaxHighlight.detect(fileName, text);
 
   List<SyntaxToken> _tokens(String text, SyntaxKind kind) {
@@ -77,40 +95,63 @@ class HighlightController extends TextEditingController {
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final pal = palette;
     final k = kind;
-    if (pal == null || k == SyntaxKind.none || text.length > SyntaxHighlight.maxChars) {
+    final colored = pal != null && k != SyntaxKind.none && text.length <= SyntaxHighlight.maxChars;
+    if (!colored && _matches.isEmpty) {
       return super.buildTextSpan(context: context, style: style, withComposing: withComposing);
     }
     final value = this.value;
     final composing = withComposing && value.isComposingRangeValid && !value.composing.isCollapsed
         ? value.composing
         : null;
+    final tokens = colored ? _tokens(text, k) : const <SyntaxToken>[];
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final found = TextStyle(backgroundColor: dark ? const Color(0x66D7A100) : const Color(0x80FFD54F));
+    final here = TextStyle(
+      backgroundColor: dark ? const Color(0xFFB35C00) : const Color(0xFFFF9F43),
+      color: dark ? Colors.white : Colors.black,
+    );
+    final first = _matches.length <= maxPaintedMatches
+        ? 0
+        : (_currentMatch - maxPaintedMatches ~/ 2).clamp(0, _matches.length - maxPaintedMatches);
+    final last = first + maxPaintedMatches < _matches.length ? first + maxPaintedMatches : _matches.length;
+
+    // 색이 바뀔 수 있는 자리(구문 조각, 찾은 곳, 조합 중인 글의 양 끝)에서 잘라 조각을 만든다.
+    final cuts = <int>{0, text.length};
+    void cut(int start, int end) {
+      if (start >= 0 && end <= text.length && start < end) cuts..add(start)..add(end);
+    }
+
+    for (final t in tokens) {
+      cut(t.start, t.end);
+    }
+    for (var i = first; i < last; i++) {
+      cut(_matches[i].start, _matches[i].end);
+    }
+    if (composing != null) cut(composing.start, composing.end);
+    final points = cuts.toList()..sort();
+
     final children = <TextSpan>[];
-
-    void add(int start, int end, TextStyle? tokenStyle) {
-      if (end <= start) return;
-      void piece(int s, int e, TextStyle? st) {
-        if (e > s) children.add(TextSpan(text: text.substring(s, e), style: st));
+    var token = 0;
+    var match = first;
+    for (var p = 0; p + 1 < points.length; p++) {
+      final s = points[p];
+      final e = points[p + 1];
+      while (token < tokens.length && tokens[token].end <= s) {
+        token++;
       }
-
-      if (composing == null || composing.end <= start || composing.start >= end) {
-        piece(start, end, tokenStyle);
-        return;
+      while (match < last && _matches[match].end <= s) {
+        match++;
       }
-      final cs = composing.start.clamp(start, end);
-      final ce = composing.end.clamp(start, end);
-      final under = (tokenStyle ?? const TextStyle()).merge(const TextStyle(decoration: TextDecoration.underline));
-      piece(start, cs, tokenStyle);
-      piece(cs, ce, under);
-      piece(ce, end, tokenStyle);
+      TextStyle? piece;
+      if (token < tokens.length && tokens[token].start <= s) piece = pal!.styleOf(tokens[token].kind);
+      if (match < last && _matches[match].start <= s) {
+        piece = (piece ?? const TextStyle()).merge(match == _currentMatch ? here : found);
+      }
+      if (composing != null && composing.start <= s && e <= composing.end) {
+        piece = (piece ?? const TextStyle()).merge(const TextStyle(decoration: TextDecoration.underline));
+      }
+      children.add(TextSpan(text: text.substring(s, e), style: piece));
     }
-
-    var pos = 0;
-    for (final t in _tokens(text, k)) {
-      add(pos, t.start, null);
-      add(t.start, t.end, pal.styleOf(t.kind));
-      pos = t.end;
-    }
-    add(pos, text.length, null);
     return TextSpan(style: style, children: children);
   }
 }

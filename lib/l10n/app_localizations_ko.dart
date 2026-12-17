@@ -1379,6 +1379,51 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get editorFind => '찾기';
+
+  @override
+  String editorFindButton(String key) {
+    return '찾기·바꾸기 ($key)';
+  }
+
+  @override
+  String get editorFindNext => '다음 찾기 (Enter, F3)';
+
+  @override
+  String get editorFindPrevious => '이전 찾기 (Shift+Enter, Shift+F3)';
+
+  @override
+  String get editorFindCase => '대소문자 구분';
+
+  @override
+  String get editorFindClose => '닫기 (Esc)';
+
+  @override
+  String get editorFindNone => '없음';
+
+  @override
+  String editorReplaceToggle(String key) {
+    return '바꾸기 펼치기/접기 ($key)';
+  }
+
+  @override
+  String get editorReplaceWith => '바꿀 내용';
+
+  @override
+  String get editorReplace => '바꾸기';
+
+  @override
+  String get editorReplaceAll => '모두 바꾸기';
+
+  @override
+  String get editorReplaceAllShort => '모두';
+
+  @override
+  String editorReplaced(int count) {
+    return '$count곳을 바꿨습니다';
+  }
+
+  @override
   String get helpEditor =>
-      '편집기\n텍스트 파일을 열어 고치고 저장합니다. SSH 탭에서는 서버의 파일을 SFTP로 고치므로 서버에 아무것도 설치하지 않고, 로컬 셸·시리얼 탭에서는 이 PC의 파일을 고칩니다. 저장할 때 그사이 파일이 바뀌었는지 먼저 확인합니다. 탐색기에서 파일을 오른쪽 클릭 → 편집(또는 F4)으로 열거나, 파일을 이 칸으로 끌어다 놓거나, + 버튼으로 새 파일을 만들 수 있습니다. 서버 탭에서 이 PC의 파일을 끌어놓으면 내용을 새 파일로 열어, 서버 경로를 정해 저장할 수 있습니다. UTF-8 외에 옛 한국어 Windows 파일의 CP949도 열고 저장할 때 같은 인코딩으로 되돌립니다 (아래 줄에서 바꿀 수 있습니다). 셸 스크립트와 설정 파일은 색으로 구분해 보여 줍니다.';
+      '편집기\n텍스트 파일을 열어 고치고 저장합니다. SSH 탭에서는 서버의 파일을 SFTP로 고치므로 서버에 아무것도 설치하지 않고, 로컬 셸·시리얼 탭에서는 이 PC의 파일을 고칩니다. 저장할 때 그사이 파일이 바뀌었는지 먼저 확인합니다. 탐색기에서 파일을 오른쪽 클릭 → 편집(또는 F4)으로 열거나, 파일을 이 칸으로 끌어다 놓거나, + 버튼으로 새 파일을 만들 수 있습니다. 서버 탭에서 이 PC의 파일을 끌어놓으면 내용을 새 파일로 열어, 서버 경로를 정해 저장할 수 있습니다. UTF-8 외에 옛 한국어 Windows 파일의 CP949도 열고 저장할 때 같은 인코딩으로 되돌립니다 (아래 줄에서 바꿀 수 있습니다). 셸 스크립트와 설정 파일은 색으로 구분해 보여 줍니다. Ctrl+F(macOS ⌘F)로 찾고 Ctrl+H(⌥⌘F)로 바꿉니다.';
 }

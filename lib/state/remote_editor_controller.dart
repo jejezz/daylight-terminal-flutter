@@ -7,6 +7,7 @@ import '../services/remote_text_file.dart';
 import '../services/sender_file.dart';
 import '../services/text_encoding.dart';
 import '../widgets/highlight_controller.dart';
+import 'editor_find.dart';
 
 /// 편집기 칸에 열려 있는 파일 하나. 이미 있는 파일(서버 또는 이 PC)이거나, 아직 저장하지 않은 새 파일([isNew])이다.
 class EditorDocument extends ChangeNotifier {
@@ -146,6 +147,9 @@ class RemoteEditorController extends ChangeNotifier {
   final p.Context pathContext;
 
   final List<EditorDocument> _docs = [];
+
+  /// 찾기·바꾸기 (지금 보이는 파일이 대상).
+  late final EditorFind find = EditorFind(this);
   int _current = -1;
   bool _visible = true;
   bool _disposed = false;
@@ -368,6 +372,7 @@ class RemoteEditorController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    find.dispose();
     for (final d in _docs) {
       d.removeListener(_notify);
       d.dispose();
