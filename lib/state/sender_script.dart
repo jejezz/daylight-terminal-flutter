@@ -1,9 +1,9 @@
-import 'package:flutter/widgets.dart';
+import '../widgets/sender_controller.dart';
 
 /// LineSender의 글과 연결된 파일. 화면(위젯)이 아니라 탭(세션)이 들고 있어서, 연결이 끊기거나 화면 구성이 바뀌어
 /// LineSender 위젯이 다시 만들어져도 글이 남는다.
 class SenderScript {
-  final controller = TextEditingController();
+  final controller = SenderController();
 
   /// 편집 중인 파일. 아직 저장한 적 없는 새 스크립트면 null.
   String? path;

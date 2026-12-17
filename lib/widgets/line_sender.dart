@@ -21,6 +21,7 @@ import '../theme/app_theme.dart';
 import 'file_pane_parts.dart' show PaneDragData;
 import 'pane_title.dart';
 import 'pass_through_cursor.dart';
+import 'sender_controller.dart';
 
 /// 여러 줄을 미리 써두고 한 줄씩 순서대로 전송하는 스크립트 러너.
 /// 기본은 Enter가 커서가 있는 줄을 전송하고 Shift+Enter가 줄바꿈이다. 설정(`SenderPrefs`)으로 바꾸면
@@ -40,7 +41,7 @@ class LineSender extends StatefulWidget {
 class LineSenderState extends State<LineSender> {
   /// 글과 파일 정보는 탭(세션)이 들고 있다 — 연결이 끊기거나 화면이 다시 만들어져도 남도록.
   late final SenderScript _doc;
-  TextEditingController get _controller => _doc.controller;
+  SenderController get _controller => _doc.controller;
   final _focusNode = FocusNode();
   final _scroll = ScrollController();
 
@@ -52,6 +53,9 @@ class LineSenderState extends State<LineSender> {
   bool get _remoteCopy => _doc.remoteCopy;
   set _remoteCopy(bool v) => _doc.remoteCopy = v;
   bool _modified = false;
+
+  /// "정리"가 필요한 특수문자의 수.
+  int _specials = 0;
 
   /// 내용이 칸보다 길어서 스크롤바가 생겼는가.
   bool _scrollable = false;
@@ -68,6 +72,7 @@ class LineSenderState extends State<LineSender> {
     super.initState();
     _doc = context.read<TerminalSession>().senderScript;
     _modified = _doc.modified;
+    _specials = _controller.harmfulCount;
     _controller.addListener(_updateModified);
   }
 
@@ -84,7 +89,13 @@ class LineSenderState extends State<LineSender> {
   void _updateModified() {
     _checkScrollable();
     final modified = _doc.modified;
-    if (modified != _modified) setState(() => _modified = modified);
+    final specials = _controller.harmfulCount;
+    if (modified != _modified || specials != _specials) {
+      setState(() {
+        _modified = modified;
+        _specials = specials;
+      });
+    }
   }
 
   String get _displayName => _path == null ? AppLocalizations.of(context).senderUntitled : p.basename(_path!);
@@ -448,6 +459,10 @@ class LineSenderState extends State<LineSender> {
               ),
               const SizedBox(width: AppSpacing.sm),
               Flexible(child: _path == null ? chip : Tooltip(message: _path!, child: chip)),
+              if (_specials > 0) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(child: _cleanButton(l10n, warn)),
+              ],
               if (_remoteCopy) ...[
                 const SizedBox(width: AppSpacing.sm),
                 PhosphorIcon(PhosphorIconsDuotone.warning, size: 16, color: warn),
@@ -467,6 +482,30 @@ class LineSenderState extends State<LineSender> {
       ),
     );
   }
+
+  /// 문제 문자가 있을 때만 이름 줄에 보이는 "특수문자 N개 · 정리" 버튼.
+  Widget _cleanButton(AppLocalizations l10n, Color warn) => Tooltip(
+    message: l10n.senderCleanTooltip,
+    child: TextButton(
+      key: const ValueKey('line-sender-clean'),
+      onPressed: () {
+        _controller.clean();
+        _focusNode.requestFocus();
+      },
+      style: TextButton.styleFrom(
+        foregroundColor: warn,
+        minimumSize: const Size(0, _nameChipHeight),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Text(
+        l10n.senderClean(_specials),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12),
+      ),
+    ),
+  ).help(HelpId.senderClean);
 
   /// 이름 줄 높이 (입력 칸 안, 맨 위)와 그 안의 칩 높이.
   static const _nameRowHeight = 36.0;
