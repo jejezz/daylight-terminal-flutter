@@ -9,12 +9,14 @@ import '../services/diag_log.dart';
 import '../services/draft_store.dart';
 import '../services/local_shell_finder.dart';
 import '../services/profile_store.dart';
+import '../services/restore_history.dart';
 import '../services/tab_store.dart';
 import '../services/pty_backend.dart';
 import '../settings/refresh_prefs.dart';
 import '../settings/restore_prefs.dart';
 import '../services/serial_service.dart';
 import 'local_shell_session.dart';
+import 'restore_check.dart';
 import 'serial_session.dart';
 import 'ssh_session_provider.dart';
 import 'tab_state.dart';
@@ -248,19 +250,26 @@ class SessionsController extends ChangeNotifier {
   /// OS의 전원 종료·로그오프 알림. 앱은 곧 강제로 끝나므로 지금 저장하고 더 쓰지 않는다.
   Future<void> saveForSessionEnd() async {
     _sessionEnding = false;
+    RestoreHistory.mark('sessionEndStarted');
     final saved = _save(log: true); // 파일은 첫 await 전에 다 써진다
     _sessionEnding = true;
     await saved;
+    RestoreHistory.mark(_saveError == null ? 'sessionEnd' : 'sessionEndStarted');
   }
 
   /// 종료가 취소되었다 (다른 프로그램이 막은 경우 등).
-  void sessionEndCancelled() => _sessionEnding = false;
+  void sessionEndCancelled() {
+    _sessionEnding = false;
+    RestoreHistory.mark('running');
+    RestoreHistory.log('전원 종료가 취소됨 — 계속 실행');
+  }
 
   Future<void> prepareForExit() async {
     _exiting = true; // 되살리는 중에 끝내면 거기서 멈춘다 (저장해 둔 것은 그대로 남는다)
     _sessionEnding = false;
     _autoSaveTimer?.cancel();
     await _save(log: true); // 마지막 폴더와 탭 안의 글까지 저장한다
+    RestoreHistory.mark('exit');
     // 정리하는 동안(셸 종료, 기록 닫기) 오는 알림이 상태 없는 평소 저장으로 방금 쓴 것을 덮지 않게 저장을 멈춘다.
     _persistReady = false;
     _saveTimer?.cancel();
@@ -337,11 +346,23 @@ class SessionsController extends ChangeNotifier {
       } else {
         drafts?.save(snapshot.encode(), files!);
       }
+      if (log && drafts != null) {
+        RestoreHistory.log('저장함: 탭 ${snapshot.tabs.length}개');
+        for (final (i, tab) in snapshot.tabs.indexed) {
+          RestoreHistory.log('  탭 ${i + 1} ${RestoreCheck.describe(tab, drafts)}');
+        }
+      }
       await tabStore!.write(drafts == null ? snapshot : snapshot.withoutState());
+      _saveError = null;
     } catch (e) {
       debugPrint('saving tabs failed: $e');
+      // 같은 실패가 5초마다 쌓이지 않게 처음 한 번만 남긴다.
+      if ('$e' != _saveError) RestoreHistory.log('문제: 저장 실패 — $e');
+      _saveError = '$e';
     }
   }
+
+  String? _saveError;
 
   void _onRestorePrefs() {
     if (tabStore == null || restorePrefs == null) return;
@@ -372,9 +393,18 @@ class SessionsController extends ChangeNotifier {
     try {
       if (!_persisting) return;
       // 상태까지 든 파일이 먼저다. 없으면(예전 버전이 남긴 것, 읽을 수 없음) 설정의 목록.
-      final saved = SavedTabs.decode(draftStore?.readSession()) ?? tabStore!.read();
-      if (saved == null || saved.tabs.isEmpty || !_untouched) return;
+      final session = draftStore?.readSession();
+      final decoded = SavedTabs.decode(session);
+      if (session != null && decoded == null) {
+        RestoreHistory.log('문제: session.json을 읽을 수 없어 설정의 탭 목록만 사용');
+      }
+      final saved = decoded ?? tabStore!.read();
+      if (saved == null || saved.tabs.isEmpty || !_untouched) {
+        RestoreHistory.log('되살릴 탭 없음');
+        return;
+      }
       if (restorePrefs!.mode == RestoreMode.ask && askRestore != null && !await askRestore!(saved)) {
+        RestoreHistory.log('사용자가 "새로 시작"을 선택 — 저장해 둔 탭 ${saved.tabs.length}개를 지움');
         draftStore?.clear();
         await tabStore!.clear();
         return;
@@ -383,6 +413,7 @@ class SessionsController extends ChangeNotifier {
       if (!_untouched) return;
       await _restore(saved);
     } catch (e) {
+      RestoreHistory.log('문제: 되살리는 중 오류 — $e');
       debugPrint('restoring tabs failed: $e');
     } finally {
       if (_restoreProgress != null) {
@@ -404,6 +435,9 @@ class SessionsController extends ChangeNotifier {
 
   Future<void> _breathe() async => await yieldToUi?.call();
 
+  /// 되살리면서 뒤에서 열고 있는 이 PC의 파일들.
+  final List<Future<void>> _opening = [];
+
   /// 탭을 하나씩 되살린다. 탭마다 진행 상황을 알리고 화면이 그릴 틈을 준다.
   Future<void> _restore(SavedTabs saved) async {
     final total = saved.tabs.length;
@@ -413,6 +447,17 @@ class SessionsController extends ChangeNotifier {
     await _breathe();
     // 진행 표시가 화면에 오른 뒤부터 센다.
     final shown = minimumProgressTime > Duration.zero ? Future<void>.delayed(minimumProgressTime) : null;
+
+    final drafts = draftStore;
+    if (drafts != null) {
+      RestoreHistory.log('저장해 둔 탭 $total개를 되살림');
+      for (final (i, tab) in saved.tabs.indexed) {
+        RestoreHistory.log('  탭 ${i + 1} ${RestoreCheck.describe(tab, drafts)}');
+      }
+    }
+    final pairs = <(int, SavedTab, TerminalSession)>[];
+    var problems = 0;
+    _opening.clear();
 
     final old = [...sessions];
     final restored = <TerminalSession>[];
@@ -426,7 +471,12 @@ class SessionsController extends ChangeNotifier {
       if (_restoreAborted) return;
 
       final session = _restoreOne(tab);
-      if (session == null) continue;
+      if (session == null) {
+        problems++;
+        RestoreHistory.log('문제: 탭 ${i + 1}을(를) 열지 못함 (그 셸이 지금 없음)');
+        continue;
+      }
+      pairs.add((i, tab, session));
       final state = tab.state;
       if (state != null) {
         session.markRestored();
@@ -461,6 +511,27 @@ class SessionsController extends ChangeNotifier {
       notifyListeners();
     }
     done();
+    // 뒤에서 여는 편집기 파일을 기다린 다음, 저장해 둔 것과 대조한다.
+    await Future.wait(_opening).timeout(const Duration(seconds: 10), onTimeout: () => const []);
+    if (_restoreAborted) return;
+    if (drafts != null) {
+      for (final (i, tab, session) in pairs) {
+        try {
+          for (final line in RestoreCheck.verify(tab, session, drafts)) {
+            if (line.startsWith('문제')) problems++;
+            RestoreHistory.log('  탭 ${i + 1} $line');
+          }
+        } catch (e) {
+          problems++;
+          RestoreHistory.log('문제: 탭 ${i + 1} 대조 실패 — $e');
+        }
+      }
+      if (selected != null && !identical(current, selected)) {
+        problems++;
+        RestoreHistory.log('문제: 보던 탭이 선택되지 않음');
+      }
+      RestoreHistory.log(problems == 0 ? '결과: 정상 — 저장한 것이 모두 돌아옴' : '결과: 문제 $problems건');
+    }
     if (shown != null) await shown;
   }
 
@@ -495,15 +566,15 @@ class SessionsController extends ChangeNotifier {
         await session.restoreLater(remotePath: TabStateCodec.remotePath(state), editorState: editorState);
       } else if (editorState != null) {
         // 이 PC의 파일은 바로 연다 (탭이 화면에 올라간 뒤에 끝나도 된다).
-        unawaited(
-          session.editor?.restoreDocuments(
-            editorState.docs,
-            current: editorState.current,
-            visible: editorState.visible,
-          ),
+        final opening = session.editor?.restoreDocuments(
+          editorState.docs,
+          current: editorState.current,
+          visible: editorState.visible,
         );
+        if (opening != null) _opening.add(opening);
       }
     } catch (e) {
+      RestoreHistory.log('문제: 탭 상태를 적용하지 못함 — $e');
       debugPrint('restoring tab state failed: $e');
     }
   }
@@ -531,6 +602,7 @@ class SessionsController extends ChangeNotifier {
         final key = profile.keyPath;
         if (key == null) {
           DiagLog.log('$name skip: no saved password');
+          RestoreHistory.log('참고: SSH 탭은 저장한 비밀번호가 없어 자동으로 다시 연결하지 않음');
           return;
         }
         if (SSHKeyPair.isEncryptedPem(await File(key).readAsString())) {
@@ -546,10 +618,14 @@ class SessionsController extends ChangeNotifier {
         await ssh.connect(profile, password: password, keyPassphrase: passphrase);
         if (ssh.connected) {
           DiagLog.log('$name connected');
+          RestoreHistory.log('SSH 자동 재연결 성공');
           return;
         }
         DiagLog.log('$name failed: ${ssh.error?.name} ${ssh.errorDetail ?? ''}');
-        if (ssh.error == SessionError.hostKeyMismatch || attempt >= autoConnectRetryDelays.length) return;
+        if (ssh.error == SessionError.hostKeyMismatch || attempt >= autoConnectRetryDelays.length) {
+          RestoreHistory.log('참고: SSH 자동 재연결 실패 (${ssh.error?.name}) — 저장해 둔 편집 내용은 계속 보관');
+          return;
+        }
         await Future<void>.delayed(autoConnectRetryDelays[attempt]);
         if (ssh.status != SessionStatus.error) return; // 그사이 사용자가 직접 연결했다
       }

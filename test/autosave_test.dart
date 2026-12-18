@@ -6,6 +6,7 @@ import 'package:daylight_terminal/models/ssh_profile.dart';
 import 'package:daylight_terminal/services/draft_store.dart';
 import 'package:daylight_terminal/services/local_shell_finder.dart';
 import 'package:daylight_terminal/services/profile_store.dart';
+import 'package:daylight_terminal/services/restore_history.dart';
 import 'package:daylight_terminal/services/session_end.dart';
 import 'package:daylight_terminal/services/tab_store.dart';
 import 'package:daylight_terminal/settings/restore_prefs.dart';
@@ -176,6 +177,39 @@ void main() {
       expect([for (final d in editor['docs'] as List) (d as Map)['path']], ['/etc/a', null]);
       expect(editor['current'], 0);
     }
+  });
+
+  test('the history says how the last run ended and whether everything came back', () async {
+    void start() => RestoreHistory.init(directory: Directory(p.join(tmp.path, 'logs')), version: 't');
+    String read() => File(p.join(tmp.path, 'logs', RestoreHistory.fileName)).readAsStringSync();
+    addTearDown(RestoreHistory.reset);
+
+    start();
+    final first = await launch(every: const Duration(milliseconds: 100));
+    final file = File(p.join(tmp.path, 'notes.txt'))..writeAsStringSync('one');
+    final s = fill(first);
+    s.setExplorerVisible(false);
+    (await s.editor.open(file.path)).text.text = 'two';
+    await wait(400);
+    first.dispose(); // 종료 처리 없음
+
+    start();
+    final second = await launch();
+    expect(read(), contains('정상 종료가 아님'));
+    expect(read(), contains('결과: 정상'));
+    expect(read(), isNot(contains('문제:')));
+    expect(read(), isNot(contains('unsaved draft')), reason: '글의 내용은 남기지 않는다');
+    await second.prepareForExit();
+    second.dispose();
+
+    // 저장 파일 하나가 없어지면 알려 준다.
+    drafts.directory.listSync().whereType<File>().firstWhere((f) => f.path.contains('-sender-')).deleteSync();
+    start();
+    final third = await launch();
+    expect(read(), contains('창을 닫아 정상 종료'));
+    expect(read(), contains('문제: 라인 전송기의 저장 파일이 없음'));
+    expect(read(), contains('결과: 문제 1건'));
+    third.dispose();
   });
 
   test('server edits survive an exit before the SSH tab reconnects', () async {

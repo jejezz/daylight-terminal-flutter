@@ -6,6 +6,7 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../services/restore_history.dart';
 import '../services/diag_log.dart';
 import '../models/file_item.dart';
 import '../models/ssh_profile.dart';
@@ -17,6 +18,7 @@ import 'remote_editor_controller.dart';
 import '../services/sftp_upload_worker.dart';
 import '../services/shell_commands.dart';
 import '../services/ssh_connection.dart';
+import 'restore_check.dart';
 import 'terminal_session.dart';
 
 export 'terminal_session.dart' show SessionStatus;
@@ -125,6 +127,11 @@ class SshSessionProvider extends TerminalSession {
     _pendingEditor = null;
     if (_pendingServer == _serverOf(profile)) {
       await editor.restoreDocuments(pending.docs, visible: pending.visible);
+      final problems = RestoreCheck.verifyDocuments(editor, pending.docs);
+      problems.forEach(RestoreHistory.log);
+      if (!problems.any((l) => l.startsWith('문제'))) {
+        RestoreHistory.log('SSH 연결 뒤 서버 파일 ${pending.docs.length}개를 다시 엶: 정상');
+      }
     } else {
       // 다른 서버: 그 서버의 파일을 열 수는 없으니 저장하지 않았던 글만 새 파일로 남긴다.
       editor.release(pending.docs);

@@ -11,6 +11,8 @@ import 'package:xterm2/ui.dart' show TerminalTheme;
 
 import '../l10n/app_localizations.dart';
 import '../services/elevation.dart';
+import '../services/file_reveal_service.dart';
+import '../services/restore_history.dart';
 import '../settings/refresh_prefs.dart';
 import '../settings/settings_menus.dart';
 import '../state/sessions_controller.dart';
@@ -357,6 +359,17 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      if (RestoreHistory.path != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: OutlinedButton.icon(
+                            icon: const PhosphorIcon(PhosphorIconsDuotone.listBullets),
+                            label: Text(l10n.restoreHistoryOpen),
+                            onPressed: () => FileRevealService.open(RestoreHistory.path!),
+                          ),
+                        ),
+                      ],
                       if (Elevation.supported) ...[
                         const SizedBox(height: AppSpacing.lg),
                         _SectionHeader(l10n.settingsSectionAdmin),

@@ -27,6 +27,7 @@ import 'services/diag_log.dart';
 import 'services/draft_store.dart';
 import 'services/elevation.dart';
 import 'services/profile_store.dart';
+import 'services/restore_history.dart';
 import 'services/session_end.dart';
 import 'settings/refresh_prefs.dart';
 import 'settings/restore_prefs.dart';
@@ -123,13 +124,22 @@ Future<void> main(List<String> args) async {
   _mark('ProfileStore');
   final tabStore = await TabStore.load();
   _mark('TabStore');
+  final drafts = DraftStore();
+  if (_isDesktop) {
+    final saved = File('${drafts.directory.path}/${DraftStore.sessionFile}');
+    RestoreHistory.init(
+      directory: DiagLog.defaultDirectory(),
+      version: (await PackageInfo.fromPlatform()).version,
+      lastSaved: saved.existsSync() ? saved.lastModifiedSync() : null,
+    );
+  }
   final sessions = SessionsController(
     profiles,
     scrollback: () => terminalPrefs.scrollback,
     refreshPrefs: refreshPrefs,
     tabStore: tabStore,
     restorePrefs: restorePrefs,
-    draftStore: DraftStore(),
+    draftStore: drafts,
   );
   // 전원이 꺼지거나 앱이 죽어도 마지막 몇 초분만 잃게.
   sessions.autoSaveInterval = const Duration(seconds: 5);
