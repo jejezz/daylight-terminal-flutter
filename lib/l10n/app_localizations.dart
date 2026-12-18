@@ -1346,8 +1346,14 @@ abstract class AppLocalizations {
   /// No description provided for @restoreTabsHelp.
   ///
   /// In ko, this message translates to:
-  /// **'앱을 끝낼 때 탭, 연결, 탐색기 위치, 편집기·라인 전송기의 글, 터미널 화면을 이 PC에 적어 두었다가 다시 엽니다. 저장하지 않은 글은 사용자 폴더에 평문으로 남습니다. \"되살리지 않기\"를 고르면 지웁니다.'**
+  /// **'실행 중 5초마다, 그리고 끝낼 때 탭, 연결, 탐색기 위치, 편집기·라인 전송기의 글, 터미널 화면을 이 PC에 적어 두었다가 다시 엽니다. 저장하지 않은 글은 사용자 폴더에 평문으로 남습니다. \"되살리지 않기\"를 고르면 지웁니다.'**
   String get restoreTabsHelp;
+
+  /// No description provided for @restoreHistoryOpen.
+  ///
+  /// In ko, this message translates to:
+  /// **'복원기록 열기'**
+  String get restoreHistoryOpen;
 
   /// No description provided for @restoreModeAsk.
   ///

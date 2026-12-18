@@ -91,7 +91,7 @@ void main() {
     // 끝내는 중에 늦게 오는 알림이 있어도 저장해 둔 상태를 덮지 않는다.
     local.setLineEnding(local.lineEnding);
     await Future<void>.delayed(const Duration(milliseconds: 1200));
-    expect((await TabStore.load()).read()!.tabs.single.state, isNotNull);
+    expect(SavedTabs.decode(drafts.readSession())!.tabs.single.state, isNotNull);
     first.dispose();
     expect(drafts.directory.existsSync(), isTrue);
 

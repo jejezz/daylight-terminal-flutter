@@ -743,7 +743,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreTabsHelp =>
-      'When you quit, the tabs, connections, explorer locations, editor and line sender text and terminal screens are written to this computer and reopened next time. Unsaved text stays in your user folder as plain text. Choose \"Don\'t restore\" to delete it.';
+      'Every few seconds and when you quit, the tabs, connections, explorer locations, editor and line sender text and terminal screens are written to this computer and reopened next time. Unsaved text stays in your user folder as plain text. Choose \"Don\'t restore\" to delete it.';
+
+  @override
+  String get restoreHistoryOpen => 'Open restore history';
 
   @override
   String get restoreModeAsk => 'Ask';

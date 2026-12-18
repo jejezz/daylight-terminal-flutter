@@ -1,8 +1,10 @@
+import '../models/line_ending.dart';
 import '../services/draft_store.dart';
 import '../services/remote_text_file.dart';
 import '../services/sender_file.dart';
 import '../services/text_encoding.dart';
 import 'remote_editor_controller.dart';
+import 'serial_session.dart';
 import 'ssh_session_provider.dart';
 import 'terminal_session.dart';
 
@@ -18,13 +20,15 @@ abstract final class TabStateCodec {
       'connected': session.connected,
       'explorer': session.explorerVisible,
       'sizes': session.paneSizes.toJson(),
+      'lineEnding': session.lineEnding.name,
+      'stripAnsi': session.stripAnsi,
+      if (session is SerialSession) ...{'view': session.viewMode.name, 'localEcho': session.localEcho},
     };
 
     // LineSender: 글은 늘 남긴다 (서버 파일을 끌어와 연 임시 사본은 앱을 끝내면 지워지므로 경로는 버린다).
     final script = session.senderScript;
     if (script.controller.text.isNotEmpty || script.path != null) {
-      final name = '$prefix-sender.txt';
-      files[name] = script.controller.text;
+      final name = _put(files, '$prefix-sender', script.controller.text);
       state['sender'] = {
         'path': ?(script.remoteCopy ? null : script.path),
         'eol': script.eol,
@@ -37,27 +41,51 @@ abstract final class TabStateCodec {
     final editor = session.editor;
     if (editor != null) {
       final docs = <Map<String, Object?>>[];
+      final order = <Map<String, Object?>, int>{};
+      Map<String, Object?>? current;
       for (final (i, d) in editor.documents.indexed) {
         final keepText = d.modified || d.isNew;
-        final name = '$prefix-editor$i.txt';
-        if (keepText) files[name] = d.text.text;
+        final name = keepText ? _put(files, '$prefix-editor$i', d.text.text) : null;
         final base = d.baseDocument;
         final stat = d.file?.stat;
-        docs.add({
+        final entry = <String, Object?>{
           'path': ?d.path,
           'suggested': ?d.suggestedName,
           'modified': d.modified,
           'enc': d.encoding.name,
           'eol': base.eol,
           'bom': base.bom,
-          if (keepText) 'draft': name,
+          'draft': ?name,
           if (stat != null) 'size': stat.size,
           if (stat?.mtime != null) 'mtime': stat!.mtime,
-        });
+        };
+        docs.add(entry);
+        order[entry] = d.restoreOrder ?? (1 << 30) + i;
+        if (d == editor.current) current = entry;
       }
+      // 아직 다시 열지 못한 파일 (서버에 연결하기 전 등)도 그대로 남긴다 — 빼면 저장하지 않았던 글이 사라진다.
+      for (final (i, r) in editor.pendingRestore.indexed) {
+        final text = r.text;
+        final name = text == null ? null : _put(files, '$prefix-pending$i', text);
+        final entry = <String, Object?>{
+          'path': ?r.path,
+          'suggested': ?r.suggestedName,
+          'modified': r.modified,
+          'enc': r.encoding.name,
+          'eol': r.eol,
+          'bom': r.bom,
+          'draft': ?name,
+          'size': ?r.stat?.size,
+          'mtime': ?r.stat?.mtime,
+        };
+        docs.add(entry);
+        order[entry] = r.order ?? (1 << 30);
+        if (identical(r, editor.pendingCurrent)) current = entry;
+      }
+      if (editor.pendingRestore.isNotEmpty) docs.sort((a, b) => order[a]!.compareTo(order[b]!));
       state['editor'] = {
         'visible': editor.visible,
-        'current': editor.current == null ? -1 : editor.documents.indexOf(editor.current!),
+        'current': current == null ? -1 : docs.indexOf(current),
         'docs': docs,
       };
     }
@@ -66,13 +94,26 @@ abstract final class TabStateCodec {
     var text = session.bufferText();
     if (text.isNotEmpty) {
       if (text.length > maxTerminalChars) text = text.substring(text.length - maxTerminalChars);
-      final name = '$prefix-terminal.txt';
-      files[name] = text;
-      state['terminal'] = name;
+      state['terminal'] = _put(files, '$prefix-terminal', text);
     }
 
-    if (session is SshSessionProvider && session.remotePath.isNotEmpty) state['remotePath'] = session.remotePath;
+    if (session is SshSessionProvider) {
+      final path = session.restorePath ?? session.remotePath;
+      if (path.isNotEmpty) state['remotePath'] = path;
+    }
     return state;
+  }
+
+  /// [text]를 [files]에 넣고 파일 이름을 돌려준다. 내용이 다르면 이름도 달라서 (FNV-1a), 저장 중에 끊겨도 지난번
+  /// 상태가 가리키는 글은 바뀌지 않는다.
+  static String _put(Map<String, String> files, String base, String text) {
+    var hash = 0xcbf29ce484222325;
+    for (var i = 0; i < text.length; i++) {
+      hash = (hash ^ text.codeUnitAt(i)) * 0x100000001b3;
+    }
+    final name = '$base-${(hash & 0x7fffffffffffffff).toRadixString(16)}-${text.length}.txt';
+    files[name] = text;
+    return name;
   }
 
   /// 연결과 상관없이 바로 되살릴 수 있는 것: 터미널 화면과 LineSender.
@@ -80,6 +121,14 @@ abstract final class TabStateCodec {
     // 탐색기를 접어 두었으면 접은 채로 (예전에 저장한 상태에는 값이 없다 — 펼친다).
     if (state['explorer'] == false) session.setExplorerVisible(false);
     session.paneSizes.apply(state['sizes']);
+    // 터미널 아래·위 줄에서 고른 것들.
+    final lineEnding = LineEnding.values.asNameMap()[state['lineEnding']];
+    if (lineEnding != null) session.setLineEnding(lineEnding);
+    if (state['stripAnsi'] == true) session.setStripAnsi(true);
+    if (session is SerialSession) {
+      if (state['view'] == SerialViewMode.hex.name) session.setViewMode(SerialViewMode.hex);
+      if (state['localEcho'] == true) session.setLocalEcho(true);
+    }
 
     final terminal = drafts.read(_string(state['terminal']));
     if (terminal != null && terminal.isNotEmpty) {
@@ -125,6 +174,7 @@ abstract final class TabStateCodec {
       final mtime = d['mtime'];
       docs.add(
         RestoredDocument(
+          order: docs.length,
           path: _string(d['path']),
           text: drafts.read(_string(d['draft'])),
           suggestedName: _string(d['suggested']),

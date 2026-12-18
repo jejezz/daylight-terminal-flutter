@@ -144,11 +144,14 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 
 - 설정 창 "시작·권한" 탭의 3단 선택 (`restore_prefs.dart`, 키 `restore_mode`): **물어보기(기본)** / 항상 되살리기 / 되살리지 않기.
   예전 키 `restore_tabs`가 false였으면 "되살리지 않기"로 옮긴다. "되살리지 않기"를 고르면 저장해 둔 탭과 글을 지운다.
-- 저장: 탭 목록은 지금처럼 바뀔 때마다(1초 모아서) `open_tabs`에. **탭 안의 상태는 앱을 끝낼 때만**(`prepareForExit`, 관리자 권한 재시작의 `saveTabsNow`)
-  `SavedTab.state`에 넣는다 (`state/tab_state.dart`의 `TabStateCodec`): LineSender 글·파일, 편집기 파일(바뀌었거나 새 파일이면 글도, 크기·수정 시각),
-  터미널 화면(색 없는 글, 끝에서 512K자), SSH 탐색기 폴더, 탐색기 접힘(`explorer`), 칸 크기(`sizes`, `state/pane_sizes.dart`), 그때 연결되어 있었는가. **글은 설정이 아니라 파일로** `DraftStore`
+- 저장: 탭 목록은 바뀔 때마다(1초 모아서), 그리고 **실행 중 5초마다**(`autoSaveInterval`, main.dart) 탭 안의 상태까지 저장한다. 앱을 끝낼 때(`prepareForExit`)와 관리자 권한 재시작(`saveTabsNow`), Windows 전원 종료·로그오프(`services/session_end.dart`: `windows/runner`가 `WM_QUERYENDSESSION`을 받아 저장이 끝날 때까지 최대 4초 기다린다) 때는 바로 저장한다. 상태 `SavedTab.state`(`state/tab_state.dart`의 `TabStateCodec`): LineSender 글·파일, 편집기 파일(바뀌었거나 새 파일이면 글도, 크기·수정 시각),
+  터미널 화면(색 없는 글, 끝에서 512K자), SSH 탐색기 폴더, 탐색기 접힘(`explorer`), 칸 크기(`sizes`, `state/pane_sizes.dart`), 그때 연결되어 있었는가. **상태와 글은 설정이 아니라 파일로** `DraftStore`
   (`services/draft_store.dart`: Windows `%LOCALAPPDATA%\Daylight Terminal\drafts`, macOS `~/Library/Application Support/Daylight Terminal/drafts`,
-  Linux `$XDG_DATA_HOME/daylight-terminal/drafts`)에 평문으로 쓰고 상태에는 이름만 넣는다. 평소 저장은 상태를 담지 않으므로, 켠 뒤에 앱이 비정상 종료되면 다음에는 탭 목록만 되살아난다 (`prepareForExit` 뒤에는 저장을 멈춰 방금 쓴 상태를 덮지 않는다).
+  Linux `$XDG_DATA_HOME/daylight-terminal/drafts`)에 평문으로 쓴다: `session.json`(상태까지 든 탭 목록, 되살릴 때 먼저 읽는다)과 글 파일들. 설정 `open_tabs`에는 탭 목록만 둔다 (설정 파일을 몇 초마다 다시 쓰면 도중에 전원이 꺼질 때 접속 목록까지 깨질 수 있다).
+  도중에 끊겨도 지난번 것이나 새 것 중 하나가 남게: 글 파일 이름에 내용의 해시가 들어가고, 임시 이름에 쓴 뒤 바꿔 끼우며, 옛 글은 `session.json`을 바꾼 뒤에 지운다. 바뀐 것이 없으면 쓰지 않는다.
+  화면 상태도 같이 남는다: 탐색기 접힘, 칸 크기, 편집기 펼침·접힘과 파일 탭 순서·선택, 선택한 탭, 줄 끝 문자, 이스케이프 제거, 시리얼의 Hex 보기·로컬 에코. (편집기/LineSender 자리 바꿈과 창 위치는 설정에 바로 저장된다.)
+  아직 다시 열지 못한 편집기 파일(연결 전의 SSH 탭)은 `RemoteEditorController.pendingRestore`에 남아 같이 저장된다. macOS·Linux의 전원 종료 알림은 처리를 확인하지 않았다 (자동 저장이 받쳐 준다).
+- **복원기록**(`services/restore_history.dart`, 로그 폴더의 `복원기록.log`, 설정 창 "시작·권한"의 "복원기록 열기"): 지난 실행이 어떻게 끝났는지, 저장해 둔 것의 요약, 되살린 뒤 저장한 것과 자동 대조한 결과(`state/restore_check.dart`: `문제:` / `참고:` / `결과:`)를 남긴다. 글의 내용·서버 주소는 넣지 않는다 (글자 수·파일 이름만). 저장하는 상태 항목을 늘리면 `RestoreCheck.verify`에도 더한다.
 - 켤 때: `loadShells()` 뒤 `restoreTabs`가 "물어보기"면 `askRestore`(`widgets/restore_dialog.dart`: 탭 목록, 저장하지 않은 글이 몇 개 사라지는지)로 묻는다.
   "새로 시작"이면 저장해 둔 탭과 글을 지운다. 되살리면:
   - **로컬 셸**: 같은 셸을 마지막 폴더에서 다시 띄운다 (셸이 지금 없으면 건너뛰고, 폴더가 없으면 홈). 실행 중이던 프로그램은 되살릴 수 없다.

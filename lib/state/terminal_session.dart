@@ -37,6 +37,7 @@ abstract class TerminalSession extends ChangeNotifier {
     terminal.onResize = onTerminalResize;
     terminal.onCurrentDirectoryChange = _onTerminalCwd;
     terminal.onPrivateOSC = _onPrivateOsc;
+    terminal.addListener(() => _bufferText = null);
   }
 
   final Terminal terminal;
@@ -235,7 +236,12 @@ abstract class TerminalSession extends ChangeNotifier {
 
   /// 터미널 안의 모든 글(스크롤백 포함)을 텍스트로. 기록을 켜 두지 않았을 때 쏟아진 출력을 건지는 용도다.
   /// 줄 끝 공백과 맨 끝의 빈 줄은 뺀다. 스크롤백 줄 수(`terminal_scrollback`)를 넘어 밀려난 줄은 없다.
-  String bufferText() {
+  /// 화면이 바뀌기 전까지 [bufferText]는 같은 글을 돌려준다 (자동 저장이 몇 초마다 부른다).
+  String? _bufferText;
+
+  String bufferText() => _bufferText ??= _readBuffer();
+
+  String _readBuffer() {
     final text = terminal.buffer.getText(null, true).trimRight();
     return text.isEmpty ? '' : '$text\n';
   }

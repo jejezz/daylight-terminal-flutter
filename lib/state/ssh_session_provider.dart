@@ -6,6 +6,7 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../services/restore_history.dart';
 import '../services/diag_log.dart';
 import '../models/file_item.dart';
 import '../models/ssh_profile.dart';
@@ -17,6 +18,7 @@ import 'remote_editor_controller.dart';
 import '../services/sftp_upload_worker.dart';
 import '../services/shell_commands.dart';
 import '../services/ssh_connection.dart';
+import 'restore_check.dart';
 import 'terminal_session.dart';
 
 export 'terminal_session.dart' show SessionStatus;
@@ -86,6 +88,9 @@ class SshSessionProvider extends TerminalSession {
   /// 처음 연결되면 탐색기가 열 폴더 (지난번에 보던 곳). 없으면 홈(`.`).
   String? _restorePath;
 
+  /// 아직 열지 못한 [_restorePath]. 저장할 때 지금 폴더 대신 적는다.
+  String? get restorePath => _restorePath;
+
   /// 처음 연결되면 다시 열 서버 파일들과, 그 파일들이 있던 서버.
   ({List<RestoredDocument> docs, int current, bool visible})? _pendingEditor;
   String? _pendingServer;
@@ -101,12 +106,19 @@ class SshSessionProvider extends TerminalSession {
     _restorePath = remotePath;
     final state = editorState;
     if (state == null || _profile == null) return;
+    final current = state.current >= 0 && state.current < state.docs.length ? state.docs[state.current] : null;
     final untitled = [for (final d in state.docs) if (d.path == null) d];
-    if (untitled.isNotEmpty) await editor.restoreDocuments(untitled, visible: state.visible);
+    // 새 파일이 없어도 부른다 — 편집기 칸을 접어 두었는지는 연결 전에도 되살린다.
+    await editor.restoreDocuments(
+      untitled,
+      current: current == null ? -1 : untitled.indexOf(current),
+      visible: state.visible,
+    );
     final withPath = [for (final d in state.docs) if (d.path != null) d];
     if (withPath.isEmpty) return;
     _pendingEditor = (docs: withPath, current: state.current, visible: state.visible);
     _pendingServer = _serverOf(_profile!);
+    editor.hold(withPath, visible: state.visible, current: withPath.contains(current) ? current : null);
   }
 
   Future<void> _applyPendingEditor(SshProfile profile) async {
@@ -115,8 +127,14 @@ class SshSessionProvider extends TerminalSession {
     _pendingEditor = null;
     if (_pendingServer == _serverOf(profile)) {
       await editor.restoreDocuments(pending.docs, visible: pending.visible);
+      final problems = RestoreCheck.verifyDocuments(editor, pending.docs);
+      problems.forEach(RestoreHistory.log);
+      if (!problems.any((l) => l.startsWith('문제'))) {
+        RestoreHistory.log('SSH 연결 뒤 서버 파일 ${pending.docs.length}개를 다시 엶: 정상');
+      }
     } else {
       // 다른 서버: 그 서버의 파일을 열 수는 없으니 저장하지 않았던 글만 새 파일로 남긴다.
+      editor.release(pending.docs);
       await editor.restoreDocuments([
         for (final d in pending.docs)
           if (d.modified && d.text != null)
@@ -126,6 +144,7 @@ class SshSessionProvider extends TerminalSession {
               encoding: d.encoding,
               eol: d.eol,
               bom: d.bom,
+              order: d.order,
             ),
       ], visible: pending.visible);
     }
@@ -222,9 +241,9 @@ class SshSessionProvider extends TerminalSession {
       setStatus(SessionStatus.connected);
       notify();
       final restorePath = _restorePath;
-      _restorePath = null;
       await loadDir(restorePath ?? '.');
       if (restorePath != null && _sftpError != null) await loadDir('.'); // 그 폴더가 없어졌으면 홈
+      _restorePath = null;
       await _applyPendingEditor(profile);
     } on HostKeyMismatchException {
       _fail(SessionError.hostKeyMismatch, profile.host);
