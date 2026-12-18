@@ -91,6 +91,13 @@ class SessionsController extends ChangeNotifier {
   RestoreProgress? get restoreProgress => _restoreProgress;
   RestoreProgress? _restoreProgress;
 
+  /// 실행 중에도 이 간격으로 탭 안의 상태까지 저장한다 (전원이 꺼지거나 앱이 죽어도 남게). 0이면 하지 않는다 (테스트).
+  Duration autoSaveInterval = Duration.zero;
+  Timer? _autoSaveTimer;
+
+  /// OS가 종료를 알려 와 마지막으로 저장했다 — 셸·연결이 차례로 죽는 상태로 덮지 않게 저장을 멈춘다.
+  bool _sessionEnding = false;
+
   bool _exiting = false;
   bool _closed = false;
   final List<TerminalSession> sessions = [];
@@ -236,11 +243,24 @@ class SessionsController extends ChangeNotifier {
   void closeCurrent() => closeAt(_selected);
 
   /// 열어 둔 탭 목록과 탭 안의 글을 지금 저장한다 (관리자 권한으로 다시 시작하기 전에, 새 프로세스가 읽을 수 있게).
-  Future<void> saveTabsNow() => _save(full: true);
+  Future<void> saveTabsNow() => _save(log: true);
+
+  /// OS의 전원 종료·로그오프 알림. 앱은 곧 강제로 끝나므로 지금 저장하고 더 쓰지 않는다.
+  Future<void> saveForSessionEnd() async {
+    _sessionEnding = false;
+    final saved = _save(log: true); // 파일은 첫 await 전에 다 써진다
+    _sessionEnding = true;
+    await saved;
+  }
+
+  /// 종료가 취소되었다 (다른 프로그램이 막은 경우 등).
+  void sessionEndCancelled() => _sessionEnding = false;
 
   Future<void> prepareForExit() async {
     _exiting = true; // 되살리는 중에 끝내면 거기서 멈춘다 (저장해 둔 것은 그대로 남는다)
-    await _save(full: true); // 마지막 폴더와 탭 안의 글까지 저장한다
+    _sessionEnding = false;
+    _autoSaveTimer?.cancel();
+    await _save(log: true); // 마지막 폴더와 탭 안의 글까지 저장한다
     // 정리하는 동안(셸 종료, 기록 닫기) 오는 알림이 상태 없는 평소 저장으로 방금 쓴 것을 덮지 않게 저장을 멈춘다.
     _persistReady = false;
     _saveTimer?.cancel();
@@ -260,13 +280,13 @@ class SessionsController extends ChangeNotifier {
 
   /// 지금 열려 있는 탭을 저장할 모양으로. 접속하지 않은 빈 SSH 탭은 뺀다. [files]를 주면 탭 안의 상태도 넣고
   /// 그 글을 [files]에 더한다 (앱을 끝낼 때).
-  SavedTabs _snapshot({Map<String, String>? files}) {
+  SavedTabs _snapshot({Map<String, String>? files, bool log = false}) {
     final tabs = <SavedTab>[];
     var selected = 0;
     for (var i = 0; i < sessions.length; i++) {
       final s = sessions[i];
       final state = files == null ? null : TabStateCodec.capture(s, 't${tabs.length}', files);
-      if (state != null && s is SshSessionProvider) {
+      if (log && state != null && s is SshSessionProvider) {
         DiagLog.log('exit.save ssh[${s.profile?.id}] connected=${s.connected} status=${s.status.name}');
       }
       final tab = switch (s) {
@@ -302,16 +322,22 @@ class SessionsController extends ChangeNotifier {
     _saveTimer = Timer(const Duration(seconds: 1), _save);
   }
 
-  /// [full]이면 탭 안의 상태와 글까지 (앱을 끝낼 때). 평소에는 탭 목록만 — 글을 자주 디스크에 쓰지 않는다.
-  Future<void> _save({bool full = false}) async {
+  /// 탭 목록과 탭 안의 상태·글을 저장한다. [draftStore]가 있으면 상태까지 그 폴더에 적고, [tabStore](설정)에는
+  /// 탭 목록만 둔다 — 설정 파일을 몇 초마다 다시 쓰면 도중에 전원이 꺼질 때 접속 목록까지 깨질 수 있어서.
+  /// 파일 쓰기는 첫 await 전에 끝나므로 겹쳐 불러도 섞이지 않는다.
+  Future<void> _save({bool log = false}) async {
     _saveTimer?.cancel();
-    if (!_persistReady || !_persisting) return;
+    if (!_persistReady || !_persisting || _sessionEnding) return;
     try {
-      final drafts = full ? draftStore : null;
+      final drafts = draftStore;
       final files = drafts == null ? null : <String, String>{};
-      final snapshot = _snapshot(files: files);
-      if (drafts != null) drafts.replaceAll(files!);
-      await tabStore!.write(snapshot);
+      final snapshot = _snapshot(files: files, log: log);
+      if (snapshot.tabs.isEmpty) {
+        drafts?.clear(); // 기억할 탭이 없으면 남길 글도 없다
+      } else {
+        drafts?.save(snapshot.encode(), files!);
+      }
+      await tabStore!.write(drafts == null ? snapshot : snapshot.withoutState());
     } catch (e) {
       debugPrint('saving tabs failed: $e');
     }
@@ -345,7 +371,8 @@ class SessionsController extends ChangeNotifier {
   Future<void> restoreTabs() async {
     try {
       if (!_persisting) return;
-      final saved = tabStore!.read();
+      // 상태까지 든 파일이 먼저다. 없으면(예전 버전이 남긴 것, 읽을 수 없음) 설정의 목록.
+      final saved = SavedTabs.decode(draftStore?.readSession()) ?? tabStore!.read();
       if (saved == null || saved.tabs.isEmpty || !_untouched) return;
       if (restorePrefs!.mode == RestoreMode.ask && askRestore != null && !await askRestore!(saved)) {
         draftStore?.clear();
@@ -366,6 +393,9 @@ class SessionsController extends ChangeNotifier {
       if (!_exiting && !_closed) {
         _persistReady = true;
         unawaited(_save());
+        if (autoSaveInterval > Duration.zero && draftStore != null) {
+          _autoSaveTimer = Timer.periodic(autoSaveInterval, (_) => unawaited(_save()));
+        }
       }
     }
   }
@@ -560,6 +590,7 @@ class SessionsController extends ChangeNotifier {
   void dispose() {
     _closed = true;
     _saveTimer?.cancel();
+    _autoSaveTimer?.cancel();
     restorePrefs?.removeListener(_onRestorePrefs);
     for (final s in sessions) {
       s.removeListener(_scheduleSave);

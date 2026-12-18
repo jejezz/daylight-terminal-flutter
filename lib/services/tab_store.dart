@@ -104,6 +104,9 @@ class SavedTabs {
   final List<SavedTab> tabs;
   final int selected;
 
+  /// 탭 안의 상태를 뺀 목록.
+  SavedTabs withoutState() => SavedTabs([for (final t in tabs) SavedTab.fromJson({...t.toJson()}..remove('state'))!], selected);
+
   String encode() => jsonEncode({'selected': selected, 'tabs': [for (final t in tabs) t.toJson()]});
 
   /// 읽을 수 없는 것(깨진 값, 모르는 종류)은 건너뛴다.

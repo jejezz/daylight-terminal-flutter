@@ -27,6 +27,7 @@ import 'services/diag_log.dart';
 import 'services/draft_store.dart';
 import 'services/elevation.dart';
 import 'services/profile_store.dart';
+import 'services/session_end.dart';
 import 'settings/refresh_prefs.dart';
 import 'settings/restore_prefs.dart';
 import 'settings/sender_prefs.dart';
@@ -130,6 +131,9 @@ Future<void> main(List<String> args) async {
     restorePrefs: restorePrefs,
     draftStore: DraftStore(),
   );
+  // 전원이 꺼지거나 앱이 죽어도 마지막 몇 초분만 잃게.
+  sessions.autoSaveInterval = const Duration(seconds: 5);
+  listenForSessionEnd(sessions, alsoSave: placement?.saveNow);
   sessions.askRestore = (saved) => askRestoreSession(_navigatorKey, sessions, saved);
   // 되살리는 동안 탭 하나마다 화면을 한 번 그리고 잠깐 쉬어서 진행 표시가 움직이게 한다. 창이 최소화되어 프레임이 안 오면
   // 기다리지 않고 넘어간다.

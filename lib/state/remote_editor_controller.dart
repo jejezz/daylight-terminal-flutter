@@ -52,6 +52,9 @@ class EditorDocument extends ChangeNotifier {
   final String? suggestedName;
   final SenderDocument _newBase;
   final HighlightController text;
+
+  /// 지난번 파일 탭에서의 자리. 되살린 파일만 갖는다 (서버 파일은 새 파일보다 늦게 열려서 순서를 다시 맞춘다).
+  int? restoreOrder;
   String _savedText;
 
   /// 지금 저장할 때 쓸 글자 인코딩과, 마지막으로 저장하거나 연 때의 인코딩. 둘이 다르면(인코딩을 바꿨으면) 변경된 것이다.
@@ -230,6 +233,7 @@ class RemoteEditorController extends ChangeNotifier {
   void select(EditorDocument doc) {
     final i = _docs.indexOf(doc);
     if (i == -1) return;
+    _pendingCurrent = null;
     _current = i;
     _notify();
   }
@@ -308,11 +312,32 @@ class RemoteEditorController extends ChangeNotifier {
 
   // ───────────────────────── 앱을 다시 켤 때 되살리기 ─────────────────────────
 
+  final List<RestoredDocument> _pending = [];
+
+  /// 되살리기로 했지만 아직 열지 못한 파일. 그동안 저장할 때 함께 적어야 저장하지 않았던 글이 남는다.
+  List<RestoredDocument> get pendingRestore => List.unmodifiable(_pending);
+
+  /// 맡아 둔 것 중 지난번에 보던 파일. 사용자가 다른 탭을 고르면 잊는다.
+  RestoredDocument? get pendingCurrent => _pendingCurrent;
+  RestoredDocument? _pendingCurrent;
+
+  /// 지금은 열 수 없는 파일(연결 전의 서버 파일)을 맡아 둔다. 나중에 [restoreDocuments]로 연다.
+  void hold(List<RestoredDocument> docs, {bool visible = true, RestoredDocument? current}) {
+    _pending.addAll(docs);
+    _pendingCurrent = current;
+    setVisible(visible);
+  }
+
+  /// [hold]로 맡긴 것을 내려놓는다 (다른 모양으로 바꿔 열 때).
+  void release(List<RestoredDocument> docs) => _pending.removeWhere(docs.contains);
+
   /// 지난번에 열려 있던 파일들을 되살린다 ([RestoredDocument]). 경로가 있는 파일은 다시 열고, 저장하지 않았던 글이
   /// 있으면 그 글로 바꾼다. 그사이 파일이 바뀌었으면(크기·수정 시각이 지난번과 다르면) 지난번 상태를 기준으로 남겨서
   /// 저장할 때 충돌로 묻게 한다. 열 수 없는 파일은 저장하지 않은 글이 있을 때만 새 파일(제목 없음)로 연다.
   Future<void> restoreDocuments(List<RestoredDocument> docs, {int current = -1, bool visible = true}) async {
+    _pending.addAll(docs.where((d) => !_pending.contains(d)));
     final opened = <EditorDocument>[];
+    EditorDocument? wanted;
     for (final r in docs) {
       final initial = SenderDocument(r.text ?? '', r.eol, bom: r.bom, encoding: r.encoding);
       EditorDocument? doc;
@@ -335,10 +360,28 @@ class RemoteEditorController extends ChangeNotifier {
       } else if (r.text != null) {
         doc = newDocument(initial: initial, suggestedName: r.suggestedName);
       }
-      if (doc != null) opened.add(doc);
+      if (identical(r, _pendingCurrent)) wanted = doc;
+      _pending.remove(r);
+      if (doc != null) {
+        doc.restoreOrder = r.order;
+        opened.add(doc);
+      }
     }
-    if (current >= 0 && current < opened.length) select(opened[current]);
+    _reorder();
+    if (current >= 0 && current < opened.length) wanted = opened[current];
+    if (wanted != null) select(wanted);
     setVisible(visible);
+  }
+
+  /// 되살린 파일들을 지난번 순서로. 그 뒤에 새로 연 파일은 끝에 그대로 둔다.
+  void _reorder() {
+    final shown = current;
+    final indexed = [for (final (i, d) in _docs.indexed) (d.restoreOrder ?? (1 << 30), i, d)]
+      ..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+    _docs
+      ..clear()
+      ..addAll([for (final e in indexed) e.$3]);
+    if (shown != null) _current = _docs.indexOf(shown);
   }
 
   /// [doc]을 닫는다. 저장하지 않은 변경을 묻는 것은 부른 쪽의 몫이다. 마지막 파일을 닫아도 칸은 펼쳐진 채로 남는다.
@@ -393,7 +436,11 @@ class RestoredDocument {
     this.eol = '\n',
     this.bom = false,
     this.stat,
+    this.order,
   });
+
+  /// 지난번 파일 탭에서의 자리.
+  final int? order;
 
   /// 파일 경로. 저장한 적 없는 새 파일이면 null.
   final String? path;

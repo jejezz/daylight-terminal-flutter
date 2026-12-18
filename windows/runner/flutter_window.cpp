@@ -1,5 +1,8 @@
 #include "flutter_window.h"
 
+#include <flutter/method_result_functions.h>
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -25,6 +28,11 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  session_end_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "daylight_terminal/session_end",
+          &flutter::StandardMethodCodec::GetInstance());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   // window_manager controls when the window is shown (see main.dart: it calls
@@ -42,11 +50,42 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  session_end_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
 
   Win32Window::OnDestroy();
+}
+
+void FlutterWindow::SaveBeforeSessionEnd() {
+  if (!session_end_channel_) {
+    return;
+  }
+  auto done = std::make_shared<bool>(false);
+  auto result = std::make_unique<
+      flutter::MethodResultFunctions<flutter::EncodableValue>>(
+      [done](const flutter::EncodableValue*) { *done = true; },
+      [done](const std::string&, const std::string&,
+             const flutter::EncodableValue*) { *done = true; },
+      [done]() { *done = true; });
+  session_end_channel_->InvokeMethod("save", nullptr, std::move(result));
+
+  const ULONGLONG deadline = ::GetTickCount64() + 4000;
+  while (!*done && ::GetTickCount64() < deadline) {
+    MSG msg;
+    while (!*done && ::PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      if (msg.message == WM_QUIT) {
+        ::PostQuitMessage(static_cast<int>(msg.wParam));
+        return;
+      }
+      ::TranslateMessage(&msg);
+      ::DispatchMessage(&msg);
+    }
+    if (!*done) {
+      ::MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
+    }
+  }
 }
 
 LRESULT
@@ -64,6 +103,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_QUERYENDSESSION:
+      SaveBeforeSessionEnd();
+      return TRUE;
+    case WM_ENDSESSION:
+      if (!wparam && session_end_channel_) {
+        session_end_channel_->InvokeMethod("cancel", nullptr);
+      }
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
