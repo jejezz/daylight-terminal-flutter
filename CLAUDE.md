@@ -7,6 +7,10 @@ daylight-commander 계열 앱.
 https://github.com/jejezz/application-release-templates/tree/main/conventions
 규약을 따른다. 이 앱에 적용된 규약 버전: conventions-v1
 
+- 아이콘은 숯색 터미널 창(제목줄 + 초록 `>_`) + 오른쪽 아래 고양이 발자국 도장이다(2026-12-18에 판 색 + 소품 + 고양이 배지에서 바꿈, 규약 icons.md의 "도장 방식").
+  `python3 tool/icon/make_terminal_icon.py`가 그림을 직접 그려 `assets/icon/source_glyph.png`에 저장하고 `generate_icons.py`의 함수로 플랫폼별 아이콘을 만든다
+  (판은 크림색 단색, Windows·Linux는 판 없이 창만). 손으로 고치지 않는다. 공통 파일 `generate_icons.py`는 건드리지 않는다. 고양이 원본·`cat.json`은 더 쓰지 않는다.
+
 ## 앱 고유 요구사항
 
 - 하나의 SSH 연결에서 셸 채널과 SFTP 채널을 함께 연다.
