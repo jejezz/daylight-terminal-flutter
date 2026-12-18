@@ -63,7 +63,21 @@ def stroke(d, xy, w, fill) -> None:
         circle(d, xy[i], xy[i + 1], w / 2, fill)
 
 
+STAMP_PX = 388.5     # 도장 바깥 지름(마스터 1024px 기준). daylight-pdf 아이콘의 값이며 모든 앱이 같다 (conventions/icons.md)
+
+
 def draw_glyph() -> Image.Image:
+    """도장 크기가 앱마다 같도록, 모양을 맞춰 키운 뒤의 도장 지름이 STAMP_PX가 되게 도장 배율을 조정한다."""
+    sc = 1.0
+    for _ in range(6):
+        glyph, px = _draw(sc)
+        if abs(px - STAMP_PX) < 0.5:
+            break
+        sc *= STAMP_PX / px
+    return glyph
+
+
+def _draw(sc: float) -> tuple[Image.Image, float]:
     page = Image.new('RGBA', (SS, SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(page)
     d.rounded_rectangle((10 * K, 24 * K, 170 * K, 156 * K), 16 * K, fill=BODY, outline=RIM, width=round(3 * K))
@@ -75,12 +89,13 @@ def draw_glyph() -> Image.Image:
     page = page.rotate(6, resample=Image.BICUBIC, center=(90 * K, 90 * K))  # -6° (반시계)
 
     d = ImageDraw.Draw(page)
-    circle(d, 136, 140, 32, BODY)
-    circle(d, 136, 140, 28, WHITE)
-    paw(d, 136, 143, 0.8, BODY)
+    circle(d, 136, 140, 32 * sc, BODY)
+    circle(d, 136, 140, 28 * sc, WHITE)
+    paw(d, 136, 140 + 3 * sc, 0.8 * sc, BODY)
     art = page.crop(page.getbbox())
-    return gi.centre(Image.new('RGBA', (gi.MASTER, gi.MASTER), (0, 0, 0, 0)),
-                     gi.fit(art, gi.MASTER))
+    scale = gi.MASTER / max(art.size)
+    return (gi.centre(Image.new('RGBA', (gi.MASTER, gi.MASTER), (0, 0, 0, 0)), gi.fit(art, gi.MASTER)),
+            64 * sc * K * scale)
 
 
 def cream_plate(size: int) -> Image.Image:
