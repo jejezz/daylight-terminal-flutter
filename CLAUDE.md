@@ -133,8 +133,8 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 ## 탭 종류: 시리얼 (portside-flutter에서 가져옴)
 
 - 새 탭 메뉴(+) 또는 새 연결 화면의 "시리얼" 구역 버튼에서 연다(빈 SSH 탭은 `openSerialHere`로 그 자리에서 바뀐다). 연결 전에는 `SerialConnectPanel`
-  (포트, 보드레이트, 데이터 비트, 패리티, 정지 비트, 흐름 제어; 포트 목록은 **그 탭이 보이는 동안만**(`isActive`) 2초마다 **다른 isolate에서** 다시 읽어 핫플러그 반영 —
-  Windows에서 한 번에 약 0.15초라, 예전처럼 가려진 탭에서도 화면 스레드에서 읽으면 연결 안 한 시리얼 탭 하나가 하루 종일 CPU를 쓰고 2초마다 화면이 끊겼다)이 보이고, 연결하면 **왼쪽 이 PC의 폴더 뷰 +
+  (포트, 보드레이트, 데이터 비트, 패리티, 정지 비트, 흐름 제어; 포트 목록은 **그 탭이 보이는 동안만**(`isActive`) **30초마다**(`pollInterval`, 바로 보려면 새로 고침 버튼) **다른 isolate에서** 다시 읽어 핫플러그 반영 —
+  Windows에서 한 번에 약 0.15초라, 예전처럼 가려진 탭에서도 화면 스레드에서 읽으면 연결 안 한 시리얼 탭 하나가 하루 종일 CPU를 쓰고 2초마다 화면이 끊겼다; 보이는 동안 2초마다 읽으면 디버그 빌드에서 코어 0.13개)이 보이고, 연결하면 **왼쪽 이 PC의 폴더 뷰 +
   오른쪽 시리얼 터미널**이 된다. 주소록에는 저장하지 않는다. 설정은 탭이 살아 있는 동안만 기억한다(`SerialSession.pending*`).
 - 구조: `LocalFolderSession`(폴더 뷰 상태·동작, `LocalShellSession`에서 뽑아냄)을 `LocalShellSession`과 `SerialSession`이 상속한다.
   `LocalFolderPane`은 `LocalFolderSession`을 찾는다. 시리얼에는 셸이 없어서 `canMoveTerminal`/`canSyncExplorer`가 false — "경로 이동" 메뉴가 숨는다.

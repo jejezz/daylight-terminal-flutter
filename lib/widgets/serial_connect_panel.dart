@@ -14,7 +14,9 @@ import '../state/terminal_session.dart';
 import '../theme/app_theme.dart';
 
 /// 연결되지 않은 시리얼 탭에 보이는 폼: 포트와 통신 설정(보드레이트, 데이터 비트, 패리티, 정지 비트, 흐름 제어).
-/// 이 탭이 보이는 동안만([TerminalSession.isActive]) 2초마다 포트 목록을 다시 읽어서 USB 장치를 꽂고 뽑는 것을 반영한다.
+/// 포트 목록은 폼이 처음 뜰 때와 이 탭으로 바뀔 때 한 번씩 읽고, 이 탭이 보이는 동안만([TerminalSession.isActive])
+/// 30초마다 다시 읽어서 USB 장치를 꽂고 뽑는 것을 반영한다.
+/// 한 번 읽는 데 Windows에서 약 0.15초(SetupAPI)라 천천히 읽는다. 바로 보려면 새로 고침 버튼을 누른다.
 /// 가려진 탭의 폼도 트리에 남아 있으므로, 늘 읽으면 연결 안 한 시리얼 탭 하나가 하루 종일 CPU를 쓴다.
 /// 목록은 다른 isolate에서 읽는다 ([SerialService.availablePortsInBackground]).
 class SerialConnectPanel extends StatefulWidget {
@@ -24,7 +26,7 @@ class SerialConnectPanel extends StatefulWidget {
   final FutureOr<List<String>> Function()? portLister;
 
   /// 다시 읽는 간격.
-  static const pollInterval = Duration(seconds: 2);
+  static const pollInterval = Duration(seconds: 30);
 
   @override
   State<SerialConnectPanel> createState() => _SerialConnectPanelState();
