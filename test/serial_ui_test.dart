@@ -125,6 +125,54 @@ void main() {
     expect((used.portName, used.baudRate, used.parity, used.stopBits), ('COM4', 9600, SerialParity.odd, 2));
   });
 
+  testWidgets('the form polls the port list only while its tab is visible', (tester) async {
+    // 가려진 탭의 폼도 트리에 남는다. 늘 읽으면 연결 안 한 시리얼 탭 하나가 하루 종일 CPU를 썼다.
+    final session = SerialSession(service: serial);
+    addTearDown(session.dispose);
+    var ports = ['COM3'];
+    var reads = 0;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<SerialSession>.value(
+        value: session,
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('ko'),
+          home: Scaffold(
+            body: SerialConnectPanel(
+              portLister: () {
+                reads++;
+                return ports;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(reads, 1); // 처음 한 번은 읽는다
+
+    await tester.pump(const Duration(seconds: 10));
+    expect(reads, 1, reason: 'a hidden tab must not poll');
+
+    session.setActive(true);
+    await tester.pump();
+    expect(reads, 2, reason: 'becoming visible reads at once');
+    ports = ['COM3', 'COM7'];
+    await tester.pump(SerialConnectPanel.pollInterval);
+    expect(reads, 3);
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('COM7'), findsWidgets); // 새로 꽂은 장치가 목록에 들어왔다
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    session.setActive(false);
+    final before = reads;
+    await tester.pump(const Duration(seconds: 10));
+    expect(reads, before, reason: 'polling stops when the tab is hidden again');
+  });
+
   testWidgets('a connected serial tab shows folder view, terminal, bar, sender and can switch to hex', (tester) async {
     // 진짜 파일 입출력은 가짜 시계 밖(runAsync)에서 해야 끝난다.
     final tmp = (await tester.runAsync(() => Directory.systemTemp.createTemp('dt_serial_ui_')))!;
