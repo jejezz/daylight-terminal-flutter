@@ -14,12 +14,19 @@ import '../state/terminal_session.dart';
 import '../theme/app_theme.dart';
 
 /// 연결되지 않은 시리얼 탭에 보이는 폼: 포트와 통신 설정(보드레이트, 데이터 비트, 패리티, 정지 비트, 흐름 제어).
-/// 연결 안 한 동안은 2초마다 포트 목록을 다시 읽어서 USB 장치를 꽂고 뽑는 것을 반영한다.
+/// 포트 목록은 폼이 처음 뜰 때와 이 탭으로 바뀔 때 한 번씩 읽고, 이 탭이 보이는 동안만([TerminalSession.isActive])
+/// 30초마다 다시 읽어서 USB 장치를 꽂고 뽑는 것을 반영한다.
+/// 한 번 읽는 데 Windows에서 약 0.15초(SetupAPI)라 천천히 읽는다. 바로 보려면 새로 고침 버튼을 누른다.
+/// 가려진 탭의 폼도 트리에 남아 있으므로, 늘 읽으면 연결 안 한 시리얼 탭 하나가 하루 종일 CPU를 쓴다.
+/// 목록은 다른 isolate에서 읽는다 ([SerialService.availablePortsInBackground]).
 class SerialConnectPanel extends StatefulWidget {
   const SerialConnectPanel({super.key, this.portLister});
 
-  /// 포트 목록을 읽는 함수. 테스트에서 바꿔 끼운다.
-  final List<String> Function()? portLister;
+  /// 포트 목록을 읽는 함수. 테스트에서 바꿔 끼운다 (바로 돌려줘도 되고 Future여도 된다).
+  final FutureOr<List<String>> Function()? portLister;
+
+  /// 다시 읽는 간격.
+  static const pollInterval = Duration(seconds: 30);
 
   @override
   State<SerialConnectPanel> createState() => _SerialConnectPanelState();
@@ -29,36 +36,72 @@ class _SerialConnectPanelState extends State<SerialConnectPanel> {
   static const _buttonHeight = 44.0;
 
   late final TextEditingController _baud;
-  late List<String> _ports;
+  late final SerialSession _session;
+  List<String> _ports = const [];
   Timer? _poll;
+  bool _reading = false;
   bool _baudValid = true;
 
-  List<String> _list() => (widget.portLister ?? SerialService.availablePorts)();
+  FutureOr<List<String>> _list() => (widget.portLister ?? SerialService.availablePortsInBackground)();
 
   @override
   void initState() {
     super.initState();
-    final session = context.read<SerialSession>();
-    _baud = TextEditingController(text: '${session.pendingBaud}');
-    _ports = _list();
-    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+    _session = context.read<SerialSession>();
+    _baud = TextEditingController(text: '${_session.pendingBaud}');
+    _session.addListener(_syncPolling);
+    // 첫 목록: 바로 나오면(테스트) 그대로 쓰고, 아니면 다 읽은 뒤 채운다 (initState 안에서는 setState를 못 쓴다).
+    final first = _list();
+    if (first is List<String>) {
+      _ports = first;
+    } else {
+      _reading = true;
+      first.then(_apply, onError: (Object _) {}).whenComplete(() => _reading = false);
+    }
+    _syncPolling(readNow: false);
   }
 
   @override
   void dispose() {
+    _session.removeListener(_syncPolling);
     _poll?.cancel();
     _baud.dispose();
     super.dispose();
   }
 
-  void _refresh() {
+  /// 탭이 보이면 바로 한 번 읽고 되풀이하고, 가려지면 멈춘다.
+  void _syncPolling({bool readNow = true}) {
+    final active = _session.isActive;
+    if (active && _poll == null) {
+      _poll = Timer.periodic(SerialConnectPanel.pollInterval, (_) => _refresh());
+      if (readNow) _refresh();
+    } else if (!active && _poll != null) {
+      _poll!.cancel();
+      _poll = null;
+    }
+  }
+
+  /// 목록을 다시 읽는다. 읽는 중이면 또 읽지 않는다. [force]는 새로 고침 버튼: 목록이 같아도 없는 포트 선택을 비운다.
+  void _refresh({bool force = false}) {
+    if (!mounted || _reading) return;
+    final result = _list();
+    if (result is List<String>) {
+      _apply(result, force: force);
+      return;
+    }
+    _reading = true;
+    result
+        .then((ports) => _apply(ports, force: force), onError: (Object _) {})
+        .whenComplete(() => _reading = false);
+  }
+
+  void _apply(List<String> ports, {bool force = false}) {
     if (!mounted) return;
-    final ports = _list();
-    if (listEquals(ports, _ports)) return;
-    setState(() => _ports = ports);
-    final session = context.read<SerialSession>();
+    final changed = !listEquals(ports, _ports);
+    if (!changed && !force) return;
+    if (changed) setState(() => _ports = ports);
     // 고른 포트가 뽑혔으면 선택을 비운다.
-    if (session.pendingPort != null && !ports.contains(session.pendingPort)) session.setPendingPort(null);
+    if (_session.pendingPort != null && !ports.contains(_session.pendingPort)) _session.setPendingPort(null);
   }
 
   void _onBaudChanged(String text) {
@@ -156,12 +199,7 @@ class _SerialConnectPanelState extends State<SerialConnectPanel> {
                   IconButton(
                     tooltip: l10n.serialPortRefresh,
                     icon: const PhosphorIcon(PhosphorIconsDuotone.arrowsClockwise),
-                    onPressed: () => setState(() {
-                      _ports = _list();
-                      if (session.pendingPort != null && !_ports.contains(session.pendingPort)) {
-                        session.setPendingPort(null);
-                      }
-                    }),
+                    onPressed: () => _refresh(force: true),
                   ),
                 ],
               ),

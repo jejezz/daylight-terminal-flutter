@@ -24,6 +24,10 @@ class SerialService {
     }
   }
 
+  /// [availablePorts]를 다른 isolate에서 읽는다. Windows에서 한 번에 0.1초 넘게 걸려서, 화면 스레드에서 되풀이하면
+  /// 그동안 화면과 키 입력이 멈추고 CPU도 계속 쓴다.
+  static Future<List<String>> availablePortsInBackground() => Isolate.run(availablePorts);
+
   bool get isOpen => _port != null;
 
   /// 포트를 열고 수신 스트림을 반환한다. 실패하면 [SerialServiceException]을 던진다.
