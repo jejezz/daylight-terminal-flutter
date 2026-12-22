@@ -32,3 +32,9 @@
   - `lib/src/utils/circular_buffer.dart`: `trimmedCount`. `lib/src/terminal_view.dart`: 키 입력은 `follow.resume()`.
   - 테스트는 `test/auto_scroll_test.dart`(앱 쪽).
 - 원본이 고치면 되돌린다.
+
+- 선택이 있는 상태에서 클릭하면 선택만 지우고 포커스를 가져오지 않던 결함. 글을 복사해 다른 곳에 붙여넣고 돌아와 클릭하면
+  커서가 살아나지 않아 한 번 더 눌러야 했다.
+  - `lib/src/terminal_view.dart`(`_onTapDown`): 선택이 있어도 늘 포커스(입력 연결)를 요청한다.
+  - 테스트는 `test/terminal_click_focus_test.dart`(앱 쪽).
+- 원본이 고치면 되돌린다.
