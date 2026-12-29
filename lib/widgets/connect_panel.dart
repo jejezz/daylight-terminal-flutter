@@ -36,6 +36,9 @@ class _ConnectPanelState extends State<ConnectPanel> {
   final _keyPath = TextEditingController();
   final _passphrase = TextEditingController();
   final _passwordFocus = FocusNode();
+
+  /// 처음 열 때 서버가 이미 채워져 있었다.
+  bool _prefilled = false;
   final _passphraseFocus = FocusNode();
   bool _save = true;
 
@@ -54,6 +57,7 @@ class _ConnectPanelState extends State<ConnectPanel> {
     _profiles = session.store.profiles();
     // 끊어진 탭을 다시 열 때는 마지막에 쓴 접속 정보를 채워 둔다.
     final last = session.profile;
+    _prefilled = last != null;
     if (last != null) _fill(last);
   }
 
@@ -252,7 +256,8 @@ class _ConnectPanelState extends State<ConnectPanel> {
                     flex: 3,
                     child: TextField(
                       controller: _host,
-                      autofocus: true,
+                      // 서버가 채워져 있으면 비밀번호부터 — 주소 칸에 비밀번호를 치지 않게.
+                      autofocus: !_prefilled,
                       decoration: InputDecoration(labelText: l10n.connectHost),
                       onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => _connect(),
@@ -283,6 +288,7 @@ class _ConnectPanelState extends State<ConnectPanel> {
                 child: TextField(
                   controller: _password,
                   focusNode: _passwordFocus,
+                  autofocus: _prefilled,
                   obscureText: true,
                   decoration: InputDecoration(labelText: l10n.connectPassword),
                   onSubmitted: (_) => _connect(),

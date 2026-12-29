@@ -36,6 +36,7 @@ import 'services/tab_store.dart';
 import 'settings/terminal_prefs.dart';
 import 'settings/ui_prefs.dart';
 import 'state/sessions_controller.dart';
+import 'window/title_bar_style.dart';
 import 'window/window_placement.dart';
 import 'theme/app_theme.dart';
 import 'update/update_scope.dart';
@@ -72,6 +73,36 @@ String? parseCwdArg(List<String> args) {
   return null;
 }
 
+/// 명령줄의 `--ssh user@host[:port]`(또는 `--ssh=…`). 다른 Daylight 앱이 "SSH로 연결"로 부를 때 쓴다.
+/// IPv6에 포트를 붙일 때는 `user@[fe80::1]:22`. 없거나 알아볼 수 없으면 null.
+///
+/// 비밀번호는 받지 않는다 — 명령줄은 다른 프로그램이 볼 수 있다.
+({String username, String host, int port})? parseSshArg(List<String> args) {
+  String? target;
+  for (var i = 0; i < args.length && target == null; i++) {
+    final a = args[i];
+    if (a == '--ssh') target = i + 1 < args.length ? args[i + 1] : '';
+    if (a.startsWith('--ssh=')) target = a.substring(6);
+  }
+  if (target == null || target.contains(RegExp(r'\s'))) return null;
+  final at = target.lastIndexOf('@');
+  if (at <= 0) return null;
+  var host = target.substring(at + 1);
+  String? portText;
+  final bracketed = RegExp(r'^\[([^\[\]]+)\](?::(.*))?$').firstMatch(host);
+  if (bracketed != null) {
+    host = bracketed[1]!;
+    portText = bracketed[2];
+  } else if (':'.allMatches(host).length == 1) {
+    final colon = host.indexOf(':');
+    portText = host.substring(colon + 1);
+    host = host.substring(0, colon);
+  }
+  final port = portText == null ? 22 : int.tryParse(portText);
+  if (host.isEmpty || host.contains(RegExp(r'[\[\]]')) || port == null || port < 1 || port > 65535) return null;
+  return (username: target.substring(0, at), host: host, port: port);
+}
+
 /// 다른 Daylight 앱이 이 앱을 찾아 부를 수 있게 등록 파일에 적는다 (`lib/interop/app_registry.dart`).
 void _registerForOtherApps() {
   if (!_isDesktop || Platform.environment.containsKey('FLUTTER_TEST')) return;
@@ -80,7 +111,7 @@ void _registerForOtherApps() {
       id: 'daylight-terminal',
       name: AppIdentity.displayName,
       exe: Platform.resolvedExecutable,
-      capabilities: const {'terminal'},
+      capabilities: const {'terminal', 'ssh'},
     ),
   );
 }
@@ -154,10 +185,13 @@ Future<void> main(List<String> args) async {
   };
   // 새 탭 메뉴에 보일 로컬 셸 목록 (Windows는 WSL 배포판을 묻느라 잠깐 걸린다). 셸 목록이 있어야 지난번 탭을 다시 열 수 있다.
   // `--cwd`로 불렸으면 지난번 탭을 되살린 뒤 그 폴더에서 시작하는 셸 탭을 하나 더 연다.
+  // `--ssh`면 그 서버로 가는 SSH 탭을 연다.
   final cwd = parseCwdArg(args);
+  final ssh = parseSshArg(args);
   unawaited(sessions.loadShells().then((_) async {
     await sessions.restoreTabs();
     if (cwd != null) sessions.addLocalAt(cwd);
+    if (ssh != null) sessions.addSshTo(username: ssh.username, host: ssh.host, port: ssh.port);
   }));
   _registerForOtherApps();
   DiagLog.log('startup ready');
@@ -269,14 +303,14 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.settings.addListener(_syncWindowBrightness);
-    _syncWindowBrightness();
+    widget.settings.addListener(_syncTitleBar);
+    _syncTitleBar();
     widget.updates?.startAutomaticCheck(_navigatorKey);
   }
 
   @override
   void dispose() {
-    widget.settings.removeListener(_syncWindowBrightness);
+    widget.settings.removeListener(_syncTitleBar);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -302,23 +336,28 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     return AppExitResponse.exit;
   }
 
-  // 앱에서 다크를 골라도 OS가 라이트면 제목 표시줄은 밝게 남는다 (theming.md §4).
   @override
-  void didChangePlatformBrightness() => _syncWindowBrightness();
+  void didChangePlatformBrightness() => _syncTitleBar();
 
-  void _syncWindowBrightness() {
+  /// 제목 표시줄의 밝기(theming.md §4)와 색(title-bar.md)을 앱 테마에 맞춘다.
+  void _syncTitleBar() {
     if (!_isDesktop || Platform.isLinux) return;
     final brightness = switch (widget.settings.themeMode) {
       ThemeMode.light => Brightness.light,
       ThemeMode.dark => Brightness.dark,
       ThemeMode.system => WidgetsBinding.instance.platformDispatcher.platformBrightness,
     };
-    windowManager.setBrightness(brightness);
+    unawaited(windowManager.setBrightness(brightness));
+    final palette = widget.settings.accentPalette;
+    unawaited(applyTitleBarStyle(
+      brightness == Brightness.dark ? AppTheme.dark(palette: palette) : AppTheme.light(palette: palette),
+    ));
   }
 
   String? _windowTitle;
 
-  /// 관리자 권한으로 실행 중이면 제목 표시줄에 "(관리자 모드)"를 붙인다.
+  /// 관리자 권한으로 실행 중이면 창 제목에 "(관리자 모드)"를 붙인다.
+  /// 제목 표시줄에서는 숨기므로 작업 표시줄·Alt+Tab에만 보인다. 창 안에서는 앱 바([AppBarTitle])가 보여 준다.
   void _syncWindowTitle(String badge) {
     if (!_isDesktop || !Elevation.isElevated) return;
     final title = '${AppIdentity.displayName} ($badge)';

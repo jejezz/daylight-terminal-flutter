@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "title_bar.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -38,6 +39,9 @@ class FlutterWindow : public Win32Window {
   // Tells Dart about shutdown and log-off (lib/services/session_end.dart).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       session_end_channel_;
+
+  // Matches the title bar to the app bar (lib/window/title_bar_style.dart).
+  std::unique_ptr<TitleBar> title_bar_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

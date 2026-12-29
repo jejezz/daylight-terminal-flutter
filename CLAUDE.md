@@ -209,9 +209,16 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 - 설정 창 "관리자 권한" 섹션(Windows만). 로컬 셸(ConPTY)은 앱의 권한을 그대로 물려받고 실행 중인 프로세스의 권한은 못 바꾸므로,
   "관리자 권한으로 다시 시작"은 탭 목록을 저장하고(`SessionsController.saveTabsNow`) `ShellExecuteW(runas)`로 같은 exe를 UAC 상승으로 띄운 뒤
   이 앱을 끝낸다 (`services/elevation.dart`). UAC를 거절하면 그대로 두고 안내만 한다. 이미 관리자면 "관리자 권한으로 실행 중"만 보인다(`IsUserAnAdmin`).
-- 관리자로 실행 중이면 제목 표시줄에 "(관리자 모드)"가 붙고 상태 바에 방패 아이콘과 "관리자 모드"가 보인다.
+- 관리자로 실행 중이면 창 제목(작업 표시줄·Alt+Tab)에 "(관리자 모드)"가 붙고, 앱 바의 앱 이름 옆(`AppBarTitle`)과 상태 바에 방패 아이콘과 "관리자 모드"가 보인다.
 - 새 프로세스는 탭 복원(`restore_tabs`)으로 로컬 셸을 다시 연다. 복원을 꺼 두었으면 빈 창으로 시작한다.
 - 알려진 한계: 관리자로 뜬 앱에는 일반 권한 탐색기에서 끌어넣기가 막힌다(Windows UIPI). 자동 테스트로 UAC 흐름은 확인하지 못했다.
+
+## 제목 표시줄과 앱 바
+
+- 공통 규약 title-bar.md를 적용했다: OS 제목 표시줄을 앱 바와 한 색으로 잇고 제목·아이콘을 숨긴다(Windows·macOS, Linux는 그대로). 창은 주 창 하나뿐이다.
+  `lib/window/title_bar_style.dart`, `windows/runner/title_bar.*`, `MainFlutterWindow.swift`의 `TitleBarStyle`은 규약 템플릿이라 손대지 않는다. macOS는 실제 Mac에서 미확인.
+- 규약과 다른 점: 관리자 모드 표시를 앱 바의 앱 이름 옆에 둔다 — 제목을 숨기면 창 위쪽에서 사라지기 때문(사용자 결정).
+- 파일 이름은 앱 바에 보이지 않는다 — 한 창에 여러 탭·파일이 함께 열려 각 칸이 자기 파일 이름을 보인다. 그래서 창 제목도 앱 이름이다.
 
 ## 창 위치 (Windows)
 
@@ -364,7 +371,10 @@ https://github.com/jejezz/application-release-templates/tree/main/conventions
 ## 앱 간 연동 (Daylight 앱끼리)
 
 - 실행할 때 공용 등록 파일(`apps.json`, Windows `%APPDATA%\Daylight\`)에 이 앱의 실행 파일 경로와 능력
-  `terminal`을 적는다 — `lib/interop/app_registry.dart`(다른 Daylight 앱과 똑같이 둔다).
+  `terminal`·`ssh`를 적는다 — `lib/interop/app_registry.dart`(다른 Daylight 앱과 똑같이 둔다).
 - 명령줄 `--cwd <폴더>`(또는 `--cwd=<폴더>`)로 불리면 지난번 탭을 되살린 뒤 그 폴더에서 시작하는 로컬 셸 탭을
   하나 더 연다(`parseCwdArg`, `SessionsController.addLocalAt`). daylight-commander 의 `OpenTerminal`이 쓴다 —
   이 인자를 바꾸면 그쪽도 같이 고친다.
+- 명령줄 `--ssh user@host:port`(IPv6은 `user@[주소]:port`)로 불리면 그 서버로 가는 SSH 탭을 연다(`parseSshArg`,
+  `SessionsController.addSshTo`). 주소록의 같은 서버에 저장한 비밀번호가 있으면 바로 연결하고, 없으면 채워진 폼에서
+  묻는다. 비밀번호는 명령줄로 받지 않는다. daylight-s-rack 의 `TerminalLauncher`가 쓴다.
