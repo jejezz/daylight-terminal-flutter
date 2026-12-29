@@ -72,6 +72,36 @@ String? parseCwdArg(List<String> args) {
   return null;
 }
 
+/// 명령줄의 `--ssh user@host[:port]`(또는 `--ssh=…`). 다른 Daylight 앱이 "SSH로 연결"로 부를 때 쓴다.
+/// IPv6에 포트를 붙일 때는 `user@[fe80::1]:22`. 없거나 알아볼 수 없으면 null.
+///
+/// 비밀번호는 받지 않는다 — 명령줄은 다른 프로그램이 볼 수 있다.
+({String username, String host, int port})? parseSshArg(List<String> args) {
+  String? target;
+  for (var i = 0; i < args.length && target == null; i++) {
+    final a = args[i];
+    if (a == '--ssh') target = i + 1 < args.length ? args[i + 1] : '';
+    if (a.startsWith('--ssh=')) target = a.substring(6);
+  }
+  if (target == null || target.contains(RegExp(r'\s'))) return null;
+  final at = target.lastIndexOf('@');
+  if (at <= 0) return null;
+  var host = target.substring(at + 1);
+  String? portText;
+  final bracketed = RegExp(r'^\[([^\[\]]+)\](?::(.*))?$').firstMatch(host);
+  if (bracketed != null) {
+    host = bracketed[1]!;
+    portText = bracketed[2];
+  } else if (':'.allMatches(host).length == 1) {
+    final colon = host.indexOf(':');
+    portText = host.substring(colon + 1);
+    host = host.substring(0, colon);
+  }
+  final port = portText == null ? 22 : int.tryParse(portText);
+  if (host.isEmpty || host.contains(RegExp(r'[\[\]]')) || port == null || port < 1 || port > 65535) return null;
+  return (username: target.substring(0, at), host: host, port: port);
+}
+
 /// 다른 Daylight 앱이 이 앱을 찾아 부를 수 있게 등록 파일에 적는다 (`lib/interop/app_registry.dart`).
 void _registerForOtherApps() {
   if (!_isDesktop || Platform.environment.containsKey('FLUTTER_TEST')) return;
@@ -80,7 +110,7 @@ void _registerForOtherApps() {
       id: 'daylight-terminal',
       name: AppIdentity.displayName,
       exe: Platform.resolvedExecutable,
-      capabilities: const {'terminal'},
+      capabilities: const {'terminal', 'ssh'},
     ),
   );
 }
@@ -154,10 +184,13 @@ Future<void> main(List<String> args) async {
   };
   // 새 탭 메뉴에 보일 로컬 셸 목록 (Windows는 WSL 배포판을 묻느라 잠깐 걸린다). 셸 목록이 있어야 지난번 탭을 다시 열 수 있다.
   // `--cwd`로 불렸으면 지난번 탭을 되살린 뒤 그 폴더에서 시작하는 셸 탭을 하나 더 연다.
+  // `--ssh`면 그 서버로 가는 SSH 탭을 연다.
   final cwd = parseCwdArg(args);
+  final ssh = parseSshArg(args);
   unawaited(sessions.loadShells().then((_) async {
     await sessions.restoreTabs();
     if (cwd != null) sessions.addLocalAt(cwd);
+    if (ssh != null) sessions.addSshTo(username: ssh.username, host: ssh.host, port: ssh.port);
   }));
   _registerForOtherApps();
   DiagLog.log('startup ready');

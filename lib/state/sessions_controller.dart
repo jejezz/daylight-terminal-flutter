@@ -5,6 +5,7 @@ import 'package:dartssh2/dartssh2.dart' show SSHKeyPair;
 import 'package:flutter/foundation.dart';
 
 import '../models/local_shell.dart';
+import '../models/ssh_profile.dart';
 import '../services/diag_log.dart';
 import '../services/draft_store.dart';
 import '../services/local_shell_finder.dart';
@@ -149,6 +150,33 @@ class SessionsController extends ChangeNotifier {
     );
     _addSession(session);
     unawaited(session.start());
+    return session;
+  }
+
+  /// [username]@[host]:[port]로 가는 SSH 탭을 연다. 다른 앱이 `--ssh`로 부를 때 쓴다.
+  /// 주소록에 같은 서버가 있으면 그 접속을 쓰고, 저장한 비밀번호(또는 암호 없는 키)가 있으면 바로 연결한다.
+  /// 아니면 서버가 채워진 접속 폼을 보여 준다. 처음 켠 빈 탭뿐이면 새 탭을 만들지 않고 그 자리를 쓴다.
+  SshSessionProvider addSshTo({required String username, required String host, required int port}) {
+    final saved = store.profiles().where(
+      (p) => p.username == username && p.port == port && p.host.toLowerCase() == host.toLowerCase(),
+    );
+    final session = SshSessionProvider(store, scrollback: scrollback?.call() ?? 10000)
+      ..prefill(
+        saved.firstOrNull ??
+            SshProfile(
+              id: DateTime.now().microsecondsSinceEpoch.toString(),
+              host: host,
+              port: port,
+              username: username,
+            ),
+      );
+    final old = current;
+    if (sessions.length == 1 && _untouched && old!.status != SessionStatus.connecting) {
+      _replaceSelected(old, session);
+    } else {
+      _addSession(session);
+    }
+    if (saved.isNotEmpty) unawaited(_autoConnect(session));
     return session;
   }
 
