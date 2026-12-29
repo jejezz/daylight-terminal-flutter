@@ -47,6 +47,12 @@ void main() {
   CheckboxListTile box(WidgetTester tester) =>
       tester.widget<CheckboxListTile>(find.byKey(const ValueKey('connect-save-password')));
 
+  testWidgets('a prefilled server puts the cursor in the password box', (tester) async {
+    await pump(tester);
+    final focused = tester.widgetList<EditableText>(find.byType(EditableText)).where((e) => e.focusNode.hasFocus);
+    expect(focused.single.obscureText, isTrue);
+  });
+
   testWidgets('off by default when nothing is saved', (tester) async {
     await pump(tester);
     expect(box(tester).value, isFalse);
