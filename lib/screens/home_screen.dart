@@ -19,6 +19,7 @@ import '../state/terminal_session.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_shortcuts.dart';
 import '../widgets/address_book_dialog.dart';
+import '../widgets/app_bar_title.dart';
 import '../widgets/connect_panel.dart';
 import '../widgets/line_sender.dart';
 import '../widgets/hex_view.dart';
@@ -34,7 +35,6 @@ import '../widgets/terminal_bars.dart';
 import '../widgets/tab_bar_row.dart';
 import '../widgets/settings_dialog.dart';
 import '../widgets/terminal_pane.dart';
-import '../window/focus_tint.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onAbout});
@@ -108,8 +108,9 @@ class _HomeScreenState extends State<HomeScreen> {
       autofocus: true,
       child: Scaffold(
         appBar: AppBar(
-          flexibleSpace: const FocusTint(),
-          title: const Text(AppIdentity.displayName),
+          // 구분선은 앱 바 아래에만 둔다. 제목 표시줄과는 한 색으로 이어진다 (title-bar.md).
+          shape: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+          title: const AppBarTitle(),
           actions: [
             const HelpModeButton(),
             // 연결 끊기 / 셸 종료는 터미널 위 줄(TerminalHeader)에 있다.
