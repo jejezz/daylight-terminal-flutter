@@ -20,10 +20,23 @@ void main() {
         expect(_contrast(colors.caption, colors.activeText), greaterThanOrEqualTo(4.5));
         expect(_contrast(colors.caption, colors.inactiveText), greaterThanOrEqualTo(4.5));
       });
+
+      test('${palette.name}/${theme.brightness.name}: 테두리는 불투명하고 면과 구분된다', () {
+        final colors = titleBarColorsFor(theme);
+        expect(colors.border.a, 1);
+        expect(colors.border, isNot(isSameColorAs(colors.caption)));
+      });
     }
   }
 
   test('앱 바에 배경색을 따로 주면 그 색을 쓴다', () {
     expect(titleBarColorsFor(ThemeData(), background: Colors.teal).caption, isSameColorAs(Colors.teal));
+  });
+
+  test('테두리는 구분선 색을 면 위에 섞은 색이다', () {
+    int border(Color stroke, Color surface) =>
+        titleBarColorsFor(ThemeData(), background: surface, stroke: stroke).border.toARGB32();
+    expect(border(const Color(0x33FFFFFF), const Color(0xFF151D27)), 0xFF444A52); // 다크
+    expect(border(const Color(0x24000000), const Color(0xFFFFFFFF)), 0xFFDBDBDB); // 라이트
   });
 }

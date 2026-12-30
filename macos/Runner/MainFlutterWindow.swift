@@ -29,7 +29,7 @@ class MainFlutterWindow: NSWindow {
 
 /// 제목 표시줄을 바로 아래 앱 바와 같은 색으로 잇는다. 투명하게 하면 그 자리에 창 배경색이 보인다.
 /// 내용 영역은 Flutter가 덮으므로 배경색은 제목 표시줄에만 보인다. 글자·신호등 단추는 OS가
-/// 창의 밝기(`windowManager.setBrightness`)에 맞춰 그린다. 색은 lib/window/title_bar_style.dart가 보낸다.
+/// 창의 밝기(`windowManager.setBrightness`)에 맞춰 그리고 창 테두리도 OS가 그린다. 색은 lib/window/title_bar_style.dart가 보낸다.
 final class TitleBarStyle {
   private weak var window: NSWindow?
   private var background: NSColor?
@@ -45,12 +45,13 @@ final class TitleBarStyle {
         result(FlutterMethodNotImplemented)
         return
       }
-      guard let args = call.arguments as? [Any], args.count == 4,
-        let argb = (args[0] as? NSNumber)?.int64Value, let hide = args[3] as? Bool
+      guard let args = call.arguments as? [Any], args.count == 5,
+        let argb = (args[0] as? NSNumber)?.int64Value, let hide = args[4] as? Bool
       else {
         result(FlutterError(
           code: "bad-args",
-          message: "setStyle expects [caption, activeText, inactiveText, hideTitle]", details: nil))
+          message: "setStyle expects [caption, activeText, inactiveText, border, hideTitle]",
+          details: nil))
         return
       }
       self?.background = NSColor(
