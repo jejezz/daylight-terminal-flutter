@@ -57,19 +57,20 @@ TitleBar::TitleBar(flutter::BinaryMessenger* messenger, HWND hwnd)
       return;
     }
     const auto* args = std::get_if<flutter::EncodableList>(call.arguments());
-    if (args == nullptr || args->size() != 4 ||
-        !std::holds_alternative<bool>((*args)[3])) {
+    if (args == nullptr || args->size() != 5 ||
+        !std::holds_alternative<bool>((*args)[4])) {
       result->Error("bad-args",
                     "setStyle expects [caption, activeText, inactiveText, "
-                    "hideTitle]");
+                    "border, hideTitle]");
       return;
     }
     colors_ = Colors{
         ToColorRef((*args)[0].LongValue()),
         ToColorRef((*args)[1].LongValue()),
         ToColorRef((*args)[2].LongValue()),
+        ToColorRef((*args)[3].LongValue()),
     };
-    SetTitleVisible(hwnd_, !std::get<bool>((*args)[3]));
+    SetTitleVisible(hwnd_, !std::get<bool>((*args)[4]));
     Apply(GetActiveWindow() == hwnd_);
     result->Success();
   });
@@ -90,13 +91,16 @@ void TitleBar::Apply(bool active) {
   }
   COLORREF caption = DWMWA_COLOR_DEFAULT;
   COLORREF text = DWMWA_COLOR_DEFAULT;
+  COLORREF border = DWMWA_COLOR_DEFAULT;
   // A Windows contrast theme is the user's accessibility choice; keep it.
   if (!IsHighContrastOn()) {
     caption = colors_->caption;
     text = active ? colors_->active_text : colors_->inactive_text;
+    border = colors_->border;
   }
   DwmSetWindowAttribute(hwnd_, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
   DwmSetWindowAttribute(hwnd_, DWMWA_TEXT_COLOR, &text, sizeof(text));
-  // Same as the caption: any lighter color shows as a band around a dark window.
-  DwmSetWindowAttribute(hwnd_, DWMWA_BORDER_COLOR, &caption, sizeof(caption));
+  // Not the caption color, which hides the edge between overlapping dark
+  // windows. DWM ignores alpha, so Dart sends the divider color already blended.
+  DwmSetWindowAttribute(hwnd_, DWMWA_BORDER_COLOR, &border, sizeof(border));
 }

@@ -26,6 +26,7 @@ class TitleBar {
     COLORREF caption;
     COLORREF active_text;
     COLORREF inactive_text;
+    COLORREF border;
   };
 
   void Apply(bool active);
